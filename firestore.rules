@@ -1,0 +1,76 @@
+// ============================================================
+// firestore.rules — FASE 1 (provisionales)
+// Solo cubren lo que usa la fase 1: `socios` y `errores`.
+// En la fase 2 se agregan gastos, items, ingresos, catálogos,
+// liquidaciones y bitácora, con pruebas automáticas en el emulador.
+//
+// Principios:
+//  - Todo lo que no esté explícitamente permitido queda DENEGADO
+//    (no existe ningún `match /{document=**}` abierto).
+//  - Tener cuenta en Auth NO basta: hay que tener perfil ACTIVO en
+//    socios/{uid}.
+//  - Nadie borra nada desde la app (delete: if false).
+//
+// LECCIÓN NEXORA: allí existía puede() pero ningún `allow` la
+// llamaba, y todos quedaban como admin. Aquí CADA `allow` llama
+// explícitamente esSocio() o esAdmin(). Al revisar estas reglas,
+// verifica que ninguna línea `allow` diga solo `if true` o
+// `if request.auth != null`.
+// ============================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funciones ----------
+    function sesionIniciada() {
+      return request.auth != null;
+    }
+
+    function rutaPerfil() {
+      return /databases/$(database)/documents/socios/$(request.auth.uid);
+    }
+
+    // Socio = tiene sesión + perfil existente + activo.
+    function esSocio() {
+      return sesionIniciada()
+        && exists(rutaPerfil())
+        && get(rutaPerfil()).data.activo == true;
+    }
+
+    function esAdmin() {
+      return esSocio() && get(rutaPerfil()).data.rol == "admin";
+    }
+
+    // ---------- socios ----------
+    // Todos los socios activos se ven entre sí (transparencia; ver
+    // duda B). En la fase 1 los perfiles se crean/editan SOLO desde la
+    // consola de Firebase (que ignora estas reglas). En la fase 6
+    // el admin podrá editarlos desde Ajustes.
+    match /socios/{uid} {
+      allow read: if esSocio();
+      allow create, update, delete: if false;
+    }
+
+    // ---------- errores (aviso de errores silenciosos) ----------
+    // Cualquier socio activo puede REPORTAR un error a su nombre, con
+    // campos y tamaños limitados (para que nadie la use de basurero).
+    // Solo el admin los lee. Nadie los edita ni borra.
+    match /errores/{errorId} {
+      allow create: if esSocio()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.fecha == request.time
+        && request.resource.data.keys().hasOnly([
+             "mensaje", "codigo", "stack", "contexto", "ruta",
+             "version", "agente", "fechaLocal", "uid", "fecha"
+           ])
+        && request.resource.data.mensaje is string
+        && request.resource.data.mensaje.size() <= 500
+        && request.resource.data.stack.size() <= 2000
+        && request.resource.data.agente.size() <= 300;
+      allow read: if esAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

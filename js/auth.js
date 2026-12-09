@@ -1,76 +1,45 @@
 // ============================================================
 // auth.js
-// Maneja login, logout y el cambio de pantalla login <-> app-shell.
-// No mezclar lógica de negocio aquí: solo autenticación.
+// Únicamente autenticación: iniciar sesión, cerrar sesión y
+// escuchar cambios de sesión. No decide qué pantalla mostrar
+// (eso lo hace app.js) para no mezclar lógica de negocio aquí.
+// MFA se agrega en la fase 6 (requiere Identity Platform).
 // ============================================================
 
-import { auth } from "./firebase-config.js";
+import { auth, FIREBASE_LISTO } from "./firebase-config.js";
 import {
   signInWithEmailAndPassword,
   signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initRouter } from "./router.js";
 
-const loginScreen = document.getElementById("login-screen");
-const appShell = document.getElementById("app-shell");
-const loginForm = document.getElementById("login-form");
-const loginError = document.getElementById("login-error");
-const loginBtn = document.getElementById("login-btn");
-const logoutBtn = document.getElementById("logout-btn");
+export { FIREBASE_LISTO };
 
-function showError(msg) {
-  loginError.textContent = msg;
-  loginError.hidden = false;
+export function login(email, password) {
+  return signInWithEmailAndPassword(auth, email, password);
 }
 
-function clearError() {
-  loginError.hidden = true;
-  loginError.textContent = "";
+export function logout() {
+  return signOut(auth);
 }
 
-loginForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  clearError();
-  loginBtn.disabled = true;
-  loginBtn.textContent = "Entrando...";
+export function watchAuthState(callback) {
+  return onAuthStateChanged(auth, callback);
+}
 
-  const email = document.getElementById("login-email").value.trim();
-  const password = document.getElementById("login-password").value;
-
-  try {
-    await signInWithEmailAndPassword(auth, email, password);
-    // onAuthStateChanged se encarga de mostrar el app-shell
-  } catch (err) {
-    showError(traducirErrorFirebase(err.code));
-  } finally {
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Entrar";
-  }
-});
-
-logoutBtn.addEventListener("click", async () => {
-  await signOut(auth);
-});
-
-onAuthStateChanged(auth, (user) => {
-  if (user) {
-    loginScreen.hidden = true;
-    appShell.hidden = false;
-    initRouter(user);
-  } else {
-    appShell.hidden = true;
-    loginScreen.hidden = false;
-  }
-});
-
-function traducirErrorFirebase(code) {
+// Traduce códigos de error de Firebase a mensajes claros para el
+// usuario final, sin exponer detalles técnicos. "Usuario no existe"
+// y "contraseña incorrecta" dan el MISMO mensaje a propósito: así no
+// se le confirma a un extraño qué correos sí tienen cuenta.
+export function translateAuthError(code) {
   const mapa = {
-    "auth/invalid-email": "Correo inválido.",
+    "auth/invalid-email": "Ese correo no es válido.",
     "auth/invalid-credential": "Correo o contraseña incorrectos.",
-    "auth/user-not-found": "Ese usuario no existe.",
-    "auth/wrong-password": "Contraseña incorrecta.",
-    "auth/too-many-requests": "Demasiados intentos. Espera unos minutos."
+    "auth/user-not-found": "Correo o contraseña incorrectos.",
+    "auth/wrong-password": "Correo o contraseña incorrectos.",
+    "auth/too-many-requests": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+    "auth/network-request-failed": "Sin conexión a internet. Revisa tu red e inténtalo de nuevo.",
+    "auth/user-disabled": "Esta cuenta está deshabilitada.",
   };
-  return mapa[code] || "No se pudo iniciar sesión. Intenta de nuevo.";
+  return mapa[code] || "No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo.";
 }

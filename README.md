@@ -1,25 +1,102 @@
-# Code-Reset Boilerplate
+# Medicar Socios — Control de gastos por socio
 
-Esqueleto base para arrancar cualquier proyecto nuevo de Code-Reset: PWA en HTML/JS puro (ES6 modules), sin build, con Firebase Auth + Firestore, login con firma de desarrollador, router por hash y estructura modular.
+PWA para los 3 socios del consultorio Medicar: quién gastó, en qué, a quién le
+compró, qué falta por pagar y cuánto se deben entre sí.
 
-## Cómo usar este repo
+HTML + CSS + JS puro (módulos ES6, sin build step), Firebase (Auth + Firestore),
+publicada en GitHub Pages. Construida sobre `code-reset-boilerplate` y con el
+sistema de diseño de la app v1 de Efrén (`Efren-Lpz-ingresos-egresos`).
 
-1. Sube esta carpeta a GitHub como repo nuevo (ej. `code-reset-boilerplate`).
-2. En **Settings → Template repository**, activa la casilla. Esto habilita el botón "Use this template".
-3. Para cada proyecto nuevo: "Use this template" → nombra el repo del cliente → clona.
-4. Edita `js/firebase-config.js` con el `firebaseConfig` real del proyecto (Firebase Console → Configuración del proyecto → Tus apps → SDK config).
-5. Cambia `<p id="app-name-slot">` en `index.html` por el nombre real de la app.
-6. Reemplaza `assets/logo.svg`, `icon-192.png` e `icon-512.png` si el cliente pide su propia marca (por default se usa la identidad Code-Reset).
-7. Activa GitHub Pages (Settings → Pages → rama `main`, carpeta `/root`).
-8. Sube el cambio de `CACHE_VERSION` en `service-worker.js` cada vez que actualices archivos base, para que los teléfonos ya instalados jalen la versión nueva.
+**Versión actual: 0.1.0 (fase 1 — shell, login, permisos, aviso de errores).**
 
-## Cómo agregar un módulo nuevo
+---
 
-1. Copia `js/modules/dashboard.js` y renómbralo (ej. `clientes.js`).
-2. Escribe su lógica y su propio `render(container, user)`.
-3. Regístralo en `js/router.js` dentro del arreglo `MODULES`.
-4. Listo — aparece solo en el menú y en el routing, sin tocar nada más.
+## 1. Firebase: primero el proyecto de PRUEBA
 
-## Reglas de Firestore (pendiente por proyecto)
+Nunca configurar ni probar reglas directo en el proyecto del cliente.
 
-Este boilerplate no trae `firestore.rules` porque los permisos dependen de los roles de cada cliente. Escribirlas antes de entregar — recordar el bug real detectado en NEXORA: la función `puede()` de permisos existía pero nunca se llamaba, y todos los usuarios terminaban con acceso de admin.
+1. [console.firebase.google.com](https://console.firebase.google.com) → **Agregar proyecto** →
+   `medicar-socios-test`. (Después, uno igual para producción: `medicar-socios`.)
+   **No** usar `medicarappv1` (es la app v1 mono-usuario).
+2. **Authentication → Sign-in method** → habilita **Correo electrónico/contraseña**.
+3. **Authentication → Users → Agregar usuario**: crea la cuenta de cada socio
+   (no hay pantalla de registro). Copia el **UID** de cada uno.
+4. **Firestore Database → Crear base de datos** → modo producción → región cercana.
+5. **Firestore → Reglas** → pega [`firestore.rules`](firestore.rules) → **Publicar**.
+6. **Firestore → Datos** → crea la colección `socios`. Un documento por socio,
+   con **ID del documento = UID del paso 3**:
+
+   | Campo | Tipo | Ejemplo |
+   |---|---|---|
+   | `nombre` | string | `Efrén López` |
+   | `correo` | string | `efren@...` |
+   | `rol` | string | `admin` (solo uno) o `socio` |
+   | `participacionPct` | number | `34` |
+   | `activo` | boolean | `true` |
+   | `color` | string (opcional) | `#0a84ff` |
+
+   Sin este documento, la persona puede iniciar sesión pero ve **"Sin acceso"**.
+7. **Configuración del proyecto → Tus apps → Web (`</>`)** → copia `firebaseConfig`
+   y pégalo en [`js/firebase-config.js`](js/firebase-config.js).
+
+## 2. Probar las reglas en el Simulador (Firestore → Reglas → Simulador)
+
+| Prueba | Usuario simulado | Esperado |
+|---|---|---|
+| `get /socios/{uidX}` | UID de un socio activo | ✅ Permitido |
+| `get /socios/{uidX}` | UID sin documento en `socios` | ❌ Denegado |
+| `get /socios/{uidX}` | Sin autenticar | ❌ Denegado |
+| `update /socios/{uidX}` | UID del admin | ❌ Denegado (fase 1: solo consola) |
+| `get /errores/{id}` | UID de socio (no admin) | ❌ Denegado |
+| `get /errores/{id}` | UID del admin | ✅ Permitido |
+| `delete /errores/{id}` | UID del admin | ❌ Denegado |
+
+## 3. Probar en local
+
+```bash
+python3 -m http.server 8080
+```
+Abre `http://localhost:8080` (no funciona con doble clic por `type="module"`).
+
+## 4. Publicar en GitHub Pages
+
+1. **Settings → Pages** → Deploy from a branch → `main` / `(root)` → Save.
+2. Firebase → **Authentication → Settings → Authorized domains** → agrega
+   `code-reset.github.io`.
+3. Cada vez que cambies un archivo del shell, sube **juntos**
+   `CACHE_VERSION` en `service-worker.js` y `APP_VERSION` en `js/utils/version.js`.
+
+## Estructura
+
+```
+index.html                Landing + login + "Sin acceso" + shell
+css/                      tokens/base/components/... (de la v1) + socios.css (nuevo)
+js/
+  app.js                  Arranque: pantallas, login, logout, inactividad, badge de errores
+  auth.js                 Solo autenticación
+  router.js               Router por hash; registro MODULES (tab, adminOnly)
+  state.js                Estado compartido (usuario, perfil, mes activo)
+  firebase-config.js      Config de Firebase — EDITAR
+  core/
+    errores.js            Aviso de errores silenciosos → colección `errores`
+    sesion.js             Cierre de sesión tras 15 min sin actividad
+    permisos.js           esAdmin()/puedeEditar() — SOLO interfaz; la seguridad es firestore.rules
+  data/perfil.js          Lee socios/{uid}; sin perfil activo no se entra
+  modules/                Un archivo por módulo (11 + "Más")
+  utils/                  format (centavos), icons, modal, toast, theme, html (escape), socio-ui
+firestore.rules           Reglas (fase 1: socios + errores)
+```
+
+## Cómo agregar un módulo
+
+1. Copia `js/modules/dashboard.js` y renómbralo.
+2. Escribe su `render(container, ctx)` (`ctx = { user, perfil, modules }`).
+   Puede devolver una función de limpieza.
+3. Regístralo en `MODULES` de `js/router.js` y agrégalo a `CORE_ASSETS` del service worker.
+
+## Reglas del proyecto
+
+- Montos en **centavos** (enteros). Usa `pesosACentavos()` / `formatCentavos()`.
+- **Nada se borra**: se marca `anulado: true`.
+- Todo texto de Firestore se inserta con `escapeHTML()`.
+- No se guardan datos de pacientes (LFPDPPP).
