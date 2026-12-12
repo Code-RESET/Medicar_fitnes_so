@@ -190,3 +190,107 @@ html, body {
   .login-card { padding: 40px 32px; }
   .app-content { padding: 24px; }
 }
+
+/* ============================================================
+   v0.2.0 — Control de gastos por socio
+   Usa las mismas variables de arriba: cuando Efrén entregue el
+   logo/paleta de la v1 (dudas 1 y 2) basta con cambiar :root.
+   ============================================================ */
+:root {
+  --ok: #9ACD32;
+  --pend: #FFB74D;
+}
+
+.dim { color: var(--text-dim); }
+.header-user { font-size: 0.75rem; color: var(--text-dim); white-space: nowrap; }
+.app-version { text-align: center; font-size: 0.65rem; color: var(--text-dim); padding: 16px; }
+
+.vista-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.titulo { font-family: var(--font-display); color: var(--accent); margin: 0; font-size: 1.15rem; }
+.btn-auto { width: auto; margin-top: 0; padding: 10px 16px; }
+
+.card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: var(--gap); }
+.card h3 { margin: 0 0 12px; font-size: 0.95rem; }
+
+.grid-2 { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
+@media (min-width: 640px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+
+.field select, .field textarea {
+  width: 100%; padding: 10px 12px; background: #000; border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text); font-family: var(--font-mono); font-size: 0.95rem;
+}
+.field select:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
+
+.filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 10px; align-items: end; }
+.check { display: flex; gap: 6px; align-items: center; font-size: 0.8rem; color: var(--text-dim); margin-bottom: 14px; }
+
+details { margin: 8px 0 12px; }
+summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; margin-bottom: 10px; }
+
+.acciones { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+
+.item-fila { display: grid; grid-template-columns: 1fr 64px 100px 40px; gap: 6px; margin-bottom: 6px; }
+.item-fila input { padding: 8px; background: #000; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: var(--font-mono); min-width: 0; }
+
+.resumen { display: flex; gap: 12px; justify-content: space-between; font-size: 0.85rem; color: var(--text-dim); padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.resumen strong { color: var(--text); }
+
+.lista { display: flex; flex-direction: column; gap: 8px; }
+.gasto { display: flex; gap: 12px; align-items: center; padding: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.gasto:hover { border-color: var(--accent); }
+.gasto.anulado { opacity: 0.5; }
+.gasto.anulado strong { text-decoration: line-through; }
+.gasto-info { flex: 1; min-width: 0; }
+.gasto-info strong, .gasto-info small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gasto-info small { color: var(--text-dim); font-size: 0.72rem; margin-top: 2px; }
+.gasto-monto { text-align: right; }
+.gasto-monto strong { display: block; }
+
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #000; font-weight: 700; font-size: 0.8rem; }
+.avatar.mini { width: 20px; height: 20px; font-size: 0.65rem; display: inline-grid; vertical-align: middle; }
+
+.etiqueta { font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-dim); }
+.etiqueta.ok { color: var(--ok); border-color: var(--ok); }
+.etiqueta.pend { color: var(--pend); border-color: var(--pend); }
+
+.tarjetas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: var(--gap); }
+@media (min-width: 768px) { .tarjetas { grid-template-columns: repeat(4, 1fr); } }
+.tarjeta { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.tarjeta small { color: var(--text-dim); font-size: 0.7rem; }
+.tarjeta strong { font-size: 1.1rem; }
+
+.barra-fila { display: grid; grid-template-columns: minmax(90px, 30%) 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.78rem; }
+.barra-etq { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-pista { background: #000; border-radius: 4px; height: 10px; overflow: hidden; }
+.barra { display: block; height: 100%; background: var(--c); border-radius: 4px; transition: width 0.4s ease; }
+.barra-val { color: var(--text-dim); white-space: nowrap; }
+
+.detalle dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 0.85rem; margin: 0 0 12px; }
+.detalle dt { color: var(--text-dim); }
+.detalle dd { margin: 0; }
+
+.tabla { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-bottom: 12px; }
+.tabla th, .tabla td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; }
+
+.lista-simple { list-style: none; padding: 0; margin: 12px 0 0; font-size: 0.85rem; }
+.lista-simple li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.lista-simple li.inactivo { color: var(--text-dim); }
+.fila-alta { display: flex; gap: 8px; margin-bottom: 8px; }
+.fila-alta input { flex: 1; min-width: 0; padding: 10px; background: #000; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: var(--font-mono); }
+
+.nota { font-size: 0.8rem; color: var(--text-dim); }
+.nota.ok { color: var(--ok); }
+.nota.alerta { color: var(--pend); border: 1px solid var(--pend); border-radius: var(--radius); padding: 10px; }
+.vacio, .cargando { color: var(--text-dim); text-align: center; padding: 24px 0; font-size: 0.85rem; }
+
+/* Aviso de errores silenciosos: siempre visible encima de todo */
+.aviso-error {
+  position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+  background: #2a0000; border: 1px solid var(--danger); color: #fff; border-radius: var(--radius);
+  padding: 12px 14px; font-size: 0.85rem; z-index: 100;
+}
+
+/* El atributo hidden debe ganar siempre (antes #login-screen{display:flex}
+   lo anulaba y el login seguía visible debajo de la app). */
+[hidden] { display: none !important; }
+@media (max-width: 480px) { .header-user { display: none; } }

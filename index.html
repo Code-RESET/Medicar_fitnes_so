@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-<title>Code-Reset App</title>
+<title>Control de gastos por socio</title>
 
 <!-- PWA -->
 <link rel="manifest" href="manifest.json" />
@@ -24,7 +24,7 @@
   <div class="login-card">
     <img src="assets/logo.svg" alt="Code-Reset" class="login-logo" />
     <h1 class="login-title">CODE-RESET</h1>
-    <p class="login-subtitle" id="app-name-slot">Nombre de la app</p>
+    <p class="login-subtitle" id="app-name-slot">Control de gastos por socio</p>
 
     <form id="login-form" autocomplete="off">
       <label class="field">
@@ -51,17 +51,25 @@
   <header class="app-header">
     <img src="assets/logo.svg" alt="Code-Reset" class="header-logo" />
     <nav id="app-nav" class="app-nav"><!-- router.js pinta los links según los módulos registrados --></nav>
+    <span id="user-chip" class="header-user"></span>
     <button id="logout-btn" class="btn-ghost">Salir</button>
   </header>
 
   <main id="app-content" class="app-content">
     <!-- router.js inyecta aquí la vista activa -->
   </main>
+  <footer class="app-version">v<span id="app-version"></span> · Code-Reset</footer>
 </section>
 
+<!-- errores.js va primero: así atrapa fallas desde el arranque -->
+<script type="module" src="js/utils/errores.js"></script>
 <script type="module" src="js/router.js"></script>
 <script type="module" src="js/auth.js"></script>
 
+<script type="module">
+  import { APP_VERSION } from "./js/version.js";
+  document.getElementById("app-version").textContent = APP_VERSION;
+</script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

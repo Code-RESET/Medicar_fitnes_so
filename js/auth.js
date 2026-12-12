@@ -10,7 +10,9 @@ import {
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initRouter } from "./router.js";
+import { initRouter, stopRouter } from "./router.js";
+import { cargarPerfil } from "./data/socios.js";
+import { reportarError, enviarPendientes } from "./utils/errores.js";
 
 const loginScreen = document.getElementById("login-screen");
 const appShell = document.getElementById("app-shell");
@@ -50,18 +52,42 @@ loginForm.addEventListener("submit", async (e) => {
 });
 
 logoutBtn.addEventListener("click", async () => {
-  await signOut(auth);
+  try {
+    await signOut(auth);
+  } catch (err) {
+    reportarError(err, "auth.logout");
+  }
 });
 
-onAuthStateChanged(auth, (user) => {
-  if (user) {
-    loginScreen.hidden = true;
-    appShell.hidden = false;
-    initRouter(user);
-  } else {
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    stopRouter();
     appShell.hidden = true;
     loginScreen.hidden = false;
+    return;
   }
+
+  enviarPendientes();
+
+  // Tener cuenta en Firebase Auth NO basta: hay que estar dado de alta
+  // en /socios con activo == true. Si no, se cierra la sesión.
+  let perfil = null;
+  try {
+    perfil = await cargarPerfil(user.uid);
+  } catch (err) {
+    reportarError(err, "auth.cargarPerfil", "No se pudo leer tu perfil de socio.");
+  }
+
+  if (!perfil || perfil.activo !== true) {
+    await signOut(auth);
+    showError("Tu cuenta no está dada de alta como socio activo. Pide acceso al administrador.");
+    return;
+  }
+
+  document.getElementById("user-chip").textContent = `${perfil.nombre}${perfil.rol === "admin" ? " · admin" : ""}`;
+  loginScreen.hidden = true;
+  appShell.hidden = false;
+  initRouter(user, perfil);
 });
 
 function traducirErrorFirebase(code) {
