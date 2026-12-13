@@ -139,7 +139,7 @@ routing, sin tocar el resto de los módulos.
 
 1. `cd tests && npm install && npm run emulador` (déjalo corriendo).
 2. En otra terminal: `bash tests/sembrar-emulador.sh` → crea `karen@`, `miguel@`,
-   `efren@demo.test` (contraseña `demo1234`), el negocio `medicar` y una cuenta
+   `carlos@demo.test` (contraseña `demo1234`), el negocio `medicar` y una cuenta
    `intruso@demo.test` que no es socio.
 3. Sirve la carpeta (`python3 -m http.server 8080`) y abre
    `http://localhost:8080/?emulador=1` en modo celular de las herramientas de

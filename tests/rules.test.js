@@ -3,7 +3,7 @@
 // No toca ningún proyecto real (projectId "demo-*").
 // Correr:  cd tests && npm install && npm test
 //
-// Escenario: negocio "medicar" con 3 socios (karen, miguel, efren) y un
+// Escenario: negocio "medicar" con 3 socios (karen, miguel, carlos) y un
 // intruso con cuenta válida que NO es socio (ivan).
 // ============================================================
 
@@ -29,14 +29,14 @@ before(async () => {
 
 after(async () => { await env.cleanup(); });
 
-const SOCIOS = ["karen", "miguel", "efren"];
+const SOCIOS = ["karen", "miguel", "carlos"];
 
 beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, "negocios/medicar"), {
-      nombre: "Medicar", miembros: SOCIOS, nombres: { karen: "Karen", miguel: "Miguel", efren: "Efrén" },
+      nombre: "Medicar", miembros: SOCIOS, nombres: { karen: "Karen", miguel: "Miguel", carlos: "Carlos" },
     });
     await setDoc(doc(db, "negocios/otro"), { nombre: "Otro negocio", miembros: ["ivan"], nombres: {} });
     await setDoc(doc(db, "negocios/medicar/ingresos/i1"), ingreso("karen"));
@@ -70,7 +70,7 @@ test("los 3 socios ven los mismos ingresos y egresos", async () => {
 });
 
 test("un socio encuentra su negocio con array-contains (lo que hace app.js)", async () => {
-  const snap = await assertSucceeds(getDocs(query(collection(db("efren"), "negocios"), where("miembros", "array-contains", "efren"))));
+  const snap = await assertSucceeds(getDocs(query(collection(db("carlos"), "negocios"), where("miembros", "array-contains", "carlos"))));
   if (snap.size !== 1 || snap.docs[0].id !== "medicar") throw new Error("debió encontrar solo 'medicar'");
 });
 
@@ -95,12 +95,12 @@ test("un socio de Medicar no ve otro negocio", async () => {
 
 // ---------- Alta con firma ----------
 test("socio crea ingreso firmado por él mismo", async () => {
-  await assertSucceeds(addDoc(collection(db("efren"), "negocios/medicar/ingresos"), nuevo("efren")));
-  await assertSucceeds(addDoc(collection(db("efren"), "negocios/medicar/egresos"), { ...egreso("efren"), creadoEn: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(db("carlos"), "negocios/medicar/ingresos"), nuevo("carlos")));
+  await assertSucceeds(addDoc(collection(db("carlos"), "negocios/medicar/egresos"), { ...egreso("carlos"), creadoEn: serverTimestamp() }));
 });
 
 test("no se puede capturar a nombre de otro socio", async () => {
-  await assertFails(addDoc(collection(db("efren"), "negocios/medicar/ingresos"), nuevo("karen")));
+  await assertFails(addDoc(collection(db("carlos"), "negocios/medicar/ingresos"), nuevo("karen")));
 });
 
 test("no se puede crear sin firma", async () => {
@@ -120,9 +120,9 @@ test("el intruso no puede escribir", async () => {
 
 // ---------- Edición / borrado (mismo nivel para los 3) ----------
 test("cualquier socio edita y borra registros de otro (acceso igual)", async () => {
-  await assertSucceeds(updateDoc(doc(db("efren"), "negocios/medicar/ingresos/i1"), { monto: 650 }));
+  await assertSucceeds(updateDoc(doc(db("carlos"), "negocios/medicar/ingresos/i1"), { monto: 650 }));
   await assertSucceeds(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { estado: "Pagado" }));
-  await assertSucceeds(deleteDoc(doc(db("efren"), "negocios/medicar/egresos/e1")));
+  await assertSucceeds(deleteDoc(doc(db("carlos"), "negocios/medicar/egresos/e1")));
 });
 
 test("la firma de quién capturó no se puede cambiar", async () => {
@@ -150,7 +150,7 @@ test("socio que sale (se quita de miembros) pierde acceso de inmediato", async (
   await env.withSecurityRulesDisabled(async (ctx) => {
     await updateDoc(doc(ctx.firestore(), "negocios/medicar"), { miembros: ["karen", "miguel"] });
   });
-  await assertFails(getDocs(collection(db("efren"), "negocios/medicar/ingresos")));
+  await assertFails(getDocs(collection(db("carlos"), "negocios/medicar/ingresos")));
   await assertSucceeds(getDocs(collection(db("karen"), "negocios/medicar/ingresos")));
 });
 
@@ -217,10 +217,10 @@ test("no se puede marcar 'con comprobante' sin subir la foto", async () => {
 });
 
 test("agregar comprobante después (editar) funciona en batch", async () => {
-  const d = db("efren");
+  const d = db("carlos");
   const b = writeBatch(d);
   b.update(doc(d, "negocios/medicar/egresos/e1"), { tieneComprobante: true });
-  b.set(doc(d, "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "efren", subidoEn: serverTimestamp() });
+  b.set(doc(d, "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "carlos", subidoEn: serverTimestamp() });
   await assertSucceeds(b.commit());
 });
 

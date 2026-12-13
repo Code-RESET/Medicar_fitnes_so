@@ -2,7 +2,7 @@
 # Crea en el EMULADOR (nunca en un proyecto real) 3 socios y su negocio:
 #   karen@demo.test / demo1234   -> Karen
 #   miguel@demo.test / demo1234  -> Miguel
-#   efren@demo.test / demo1234 -> Efrén
+#   carlos@demo.test / demo1234 -> Carlos
 # y el documento negocios/medicar con los 3 uid en `miembros`.
 # Además crea intruso@demo.test (cuenta válida que NO es socio).
 # Requiere `npm run emulador` corriendo.
@@ -18,7 +18,7 @@ crear_cuenta() { # correo -> imprime uid
 
 A=$(crear_cuenta karen@demo.test)
 B=$(crear_cuenta miguel@demo.test)
-C=$(crear_cuenta efren@demo.test)
+C=$(crear_cuenta carlos@demo.test)
 crear_cuenta intruso@demo.test > /dev/null
 
 curl -s -X PATCH "$DB/negocios/medicar" -H "Authorization: Bearer owner" -H 'Content-Type: application/json' -d "{
@@ -26,8 +26,8 @@ curl -s -X PATCH "$DB/negocios/medicar" -H "Authorization: Bearer owner" -H 'Con
     \"nombre\":   {\"stringValue\": \"Medicar\"},
     \"miembros\": {\"arrayValue\": {\"values\": [{\"stringValue\": \"$A\"}, {\"stringValue\": \"$B\"}, {\"stringValue\": \"$C\"}]}},
     \"nombres\":  {\"mapValue\": {\"fields\": {
-      \"$A\": {\"stringValue\": \"Karen\"}, \"$B\": {\"stringValue\": \"Miguel\"}, \"$C\": {\"stringValue\": \"Efrén\"}
+      \"$A\": {\"stringValue\": \"Karen\"}, \"$B\": {\"stringValue\": \"Miguel\"}, \"$C\": {\"stringValue\": \"Carlos\"}
     }}}
   }
 }" > /dev/null
-echo "✓ negocio 'medicar' con socios Karen ($A), Miguel ($B), Efrén ($C) + intruso@demo.test"
+echo "✓ negocio 'medicar' con socios Karen ($A), Miguel ($B), Carlos ($C) + intruso@demo.test"
