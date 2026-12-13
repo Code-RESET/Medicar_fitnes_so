@@ -6,7 +6,7 @@
 // archivos base para forzar actualización en los teléfonos.
 // ============================================================
 
-const CACHE_VERSION = "medicar-gastos-v0.2.1";
+const CACHE_VERSION = "medicar-gastos-v0.2.2";
 const CORE_ASSETS = [
   "./",
   "./index.html",

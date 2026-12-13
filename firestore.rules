@@ -2,7 +2,7 @@ rules_version = '2';
 
 // ============================================================
 // firestore.rules — Control de gastos por socio (Medicar)
-// Versión: 0.2.1
+// Versión: 0.2.2
 //
 // Principios:
 //  1. Todo cerrado por defecto: lo que no está permitido aquí, se niega.
@@ -209,7 +209,12 @@ service cloud.firestore {
         && request.resource.data.accion in ['crear', 'editar', 'anular']
         && request.resource.data.coleccion == 'gastos'
         && request.resource.data.docId is string
-        && request.resource.data.fecha == request.time;
+        && request.resource.data.fecha == request.time
+        // Anti-falsificación: la entrada solo vale si en el MISMO batch este
+        // usuario escribió el gasto (updatedBy suyo y updatedAt = ahora).
+        // Así nadie puede inventar entradas sueltas en la bitácora.
+        && getAfter(/databases/$(database)/documents/gastos/$(request.resource.data.docId)).data.updatedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/gastos/$(request.resource.data.docId)).data.updatedAt == request.time;
       allow update, delete: if false;
     }
 

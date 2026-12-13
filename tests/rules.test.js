@@ -187,7 +187,12 @@ test("socio crea proveedor pero no lo edita", async () => {
 
 // ---------- Bitácora y errores ----------
 test("bitácora: socio escribe a su nombre, no la lee; admin sí la lee", async () => {
-  await assertSucceeds(setDoc(doc(db("ana"), "bitacora/b1"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp() }));
+  // Como la app: gasto + bitácora en el mismo batch.
+  const dAna = db("ana");
+  const b = writeBatch(dAna);
+  b.update(doc(dAna, "gastos/g-ana"), { concepto: "Gasas", updatedBy: "ana", updatedAt: serverTimestamp() });
+  b.set(doc(dAna, "bitacora/b1"), { accion: "editar", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp() });
+  await assertSucceeds(b.commit());
   await assertFails(setDoc(doc(db("ana"), "bitacora/b2"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "efren", fecha: serverTimestamp() }));
   await assertFails(getDoc(doc(db("ana"), "bitacora/b1")));
   await assertSucceeds(getDoc(doc(db("efren"), "bitacora/b1")));
@@ -209,6 +214,21 @@ test("ingresos y liquidaciones siguen cerradas", async () => {
 
 // ---------- v0.2.1: endurecimiento ----------
 const fechaFalsa = Timestamp.fromDate(new Date("2020-01-01"));
+
+test("bitácora: entrada suelta (sin cambiar el gasto en el mismo batch) se rechaza", async () => {
+  await assertFails(setDoc(doc(db("ana"), "bitacora/b6"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp() }));
+  await assertFails(setDoc(doc(db("ana"), "bitacora/b7"), { accion: "crear", coleccion: "gastos", docId: "no-existe", socioId: "ana", fecha: serverTimestamp() }));
+});
+
+test("bitácora: crear gasto + artículos + bitácora en un batch (flujo real de la app)", async () => {
+  const d = db("ana");
+  const b = writeBatch(d);
+  const ref = doc(collection(d, "gastos"));
+  b.set(ref, gasto("ana", { itemsCount: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  b.set(doc(collection(ref, "items")), { descripcion: "x", cantidad: 1, precioUnitarioCentavos: 100, subtotalCentavos: 100 });
+  b.set(doc(collection(d, "bitacora")), { accion: "crear", coleccion: "gastos", docId: ref.id, socioId: "ana", fecha: serverTimestamp(), antes: null, despues: { concepto: "Guantes" } });
+  await assertSucceeds(b.commit());
+});
 
 test("bitácora: fecha inventada o sin fecha se rechaza", async () => {
   await assertFails(setDoc(doc(db("ana"), "bitacora/b3"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: fechaFalsa }));

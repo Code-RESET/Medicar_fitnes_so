@@ -285,7 +285,7 @@ function abrirFormulario(ctx, gasto = null) {
     const { items, invalidos } = editando ? { items: [], invalidos: 0 } : leerItems(slot);
     if (invalidos) problemas.push("artículos completos (descripción, cantidad y precio)");
     const vence = $("#g-vence").value;
-    if (vence && fechaGasto && vence < fechaGasto) problemas.push("fecha de vencimiento igual o posterior a la del gasto");
+    if (vence && fechaGasto && vence < fechaGasto && $("#g-estado").value === "Pendiente") problemas.push("fecha de vencimiento igual o posterior a la del gasto");
     if (problemas.length) {
       err.textContent = `Falta: ${problemas.join(", ")}.`;
       err.hidden = false;
@@ -331,7 +331,8 @@ function abrirFormulario(ctx, gasto = null) {
         pagadoPor: $("#g-pagadopor").value,
         estado: $("#g-estado").value,
         notas: $("#g-notas").value.trim(),
-        fechaVencimiento: $("#g-vence").value || null,
+        // Un gasto pagado ya no vence: se limpia para que no salga en "pendientes".
+        fechaVencimiento: $("#g-estado").value === "Pendiente" ? ($("#g-vence").value || null) : null,
       };
       if (proveedorId) datos.proveedorId = proveedorId;
       else if (editando && g.proveedorId) datos.proveedorId = ""; // quitar proveedor
