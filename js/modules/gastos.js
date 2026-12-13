@@ -13,21 +13,23 @@
 // ============================================================
 
 import { esc } from "../utils/html.js";
-import { pesosACentavos, formatoMXN, sumar } from "../utils/dinero.js";
-import { hoyISO, mesActual, rangoMes, nombreMes } from "../utils/fechas.js";
+import { pesosACentavos, leerCantidad, formatoMXN, sumar } from "../utils/dinero.js";
+import { hoyISO, mesActual, rangoMes, nombreMes, mesValido, fechaValida } from "../utils/fechas.js";
 import { reportarError, mostrarAviso } from "../utils/errores.js";
 import { esperarEscritura } from "../utils/red.js";
 import { listarSocios, iniciales } from "../data/socios.js";
 import { listar, crear, mapaNombres } from "../data/catalogos.js";
 import {
   listarGastosRango, listarItems, crearGasto, actualizarGasto, anularGasto,
-  FORMAS_PAGO, ESTADOS, PAGADO_POR, MONTO_MAX_CENTAVOS,
+  FORMAS_PAGO, ESTADOS, PAGADO_POR, MONTO_MAX_CENTAVOS, subtotal,
 } from "../data/gastos.js";
 
 // Estado del módulo mientras está en pantalla.
 const st = {
   uid: null, // si entra otro usuario, filtros y mes se reinician
   mes: mesActual(),
+  mesElegido: false, // false = seguir al mes actual (la PWA puede quedar abierta días)
+  tk: 0, // turno de consulta: descarta respuestas viejas que lleguen tarde
   filtros: { socio: "", categoria: "", proveedor: "", estado: "", anulados: false },
   gastos: [],
 };
@@ -35,10 +37,11 @@ const st = {
 export async function renderGastos(container, sesion) {
   if (st.uid !== sesion.user.uid) {
     st.uid = sesion.user.uid;
-    st.mes = mesActual();
+    st.mesElegido = false;
     st.filtros = { socio: "", categoria: "", proveedor: "", estado: "", anulados: false };
     st.gastos = [];
   }
+  if (!st.mesElegido) st.mes = mesActual();
   // refrescar: así un socio ve la categoría nueva sin recargar la página.
   const [socios, categorias, proveedores] = await Promise.all([
     listarSocios({ refrescar: true }),
@@ -54,7 +57,7 @@ export async function renderGastos(container, sesion) {
     </div>
     <div id="form-slot"></div>
     <div class="filtros">
-      <label class="field"><span>Mes</span><input type="month" id="f-mes" value="${st.mes}" /></label>
+      <label class="field"><span>Mes</span><input type="month" id="f-mes" value="${st.mes}" placeholder="AAAA-MM" pattern="\\d{4}-\\d{2}" /></label>
       <label class="field"><span>Socio</span><select id="f-socio">
         <option value="">Todos</option>
         ${socios.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join("")}
@@ -91,7 +94,16 @@ export async function renderGastos(container, sesion) {
   container.querySelector("#f-anulados").checked = st.filtros.anulados;
 
   container.querySelector("#f-mes").addEventListener("change", async (e) => {
-    st.mes = e.target.value || mesActual();
+    // Firefox y Safari de escritorio muestran un campo de texto en lugar del
+    // selector de mes: se valida el formato antes de consultar.
+    const valor = e.target.value.trim();
+    if (valor && !mesValido(valor)) {
+      ctx.container.querySelector("#lista").innerHTML = `<p class="error-text">Escribe el mes como AAAA-MM (ej. 2026-12).</p>`;
+      ctx.container.querySelector("#resumen").innerHTML = "";
+      return;
+    }
+    st.mes = valor || mesActual();
+    st.mesElegido = Boolean(valor) && st.mes !== mesActual();
     await cargar(ctx);
   });
   for (const k of ["socio", "categoria", "proveedor", "estado"]) {
@@ -112,11 +124,15 @@ export async function renderGastos(container, sesion) {
 async function cargar(ctx) {
   const lista = ctx.container.querySelector("#lista");
   lista.innerHTML = `<div class="cargando">Cargando gastos…</div>`;
+  const tk = ++st.tk;
   try {
     const { inicio, fin } = rangoMes(st.mes);
-    st.gastos = await listarGastosRango(inicio, fin);
+    const gastos = await listarGastosRango(inicio, fin);
+    if (tk !== st.tk) return; // llegó tarde: ya se pidió otro mes
+    st.gastos = gastos;
     pintarLista(ctx);
   } catch (err) {
+    if (tk !== st.tk) return;
     lista.innerHTML = `<p class="error-text">No se pudieron cargar los gastos.</p>`;
     reportarError(err, "gastos.cargar");
   }
@@ -261,7 +277,7 @@ function abrirFormulario(ctx, gasto = null) {
     };
     const totalItems = () => {
       const { items } = leerItems(slot);
-      const total = items.reduce((a, it) => a + Math.round(it.cantidad * it.precioUnitarioCentavos), 0);
+      const total = items.reduce((a, it) => a + subtotal(it), 0);
       $("#items-total").textContent = items.length ? `Suma de artículos: ${formatoMXN(total)}` : "";
     };
     $("#btn-item").addEventListener("click", agregarItem);
@@ -277,14 +293,18 @@ function abrirFormulario(ctx, gasto = null) {
     const categoriaId = $("#g-categoria").value;
     const fechaGasto = $("#g-fecha").value;
     const problemas = [];
-    if (!monto) problemas.push("monto válido (ej. 250.50)");
+    if (!monto) problemas.push("monto válido, con punto para centavos (ej. 1,250.50)");
     else if (monto > MONTO_MAX_CENTAVOS) problemas.push(`un monto menor a ${formatoMXN(MONTO_MAX_CENTAVOS)}`);
     if (!concepto) problemas.push("concepto");
     if (!categoriaId) problemas.push("categoría");
-    if (!fechaGasto) problemas.push("fecha");
+    if (!fechaValida(fechaGasto)) problemas.push("fecha válida (AAAA-MM-DD)");
     const { items, invalidos } = editando ? { items: [], invalidos: 0 } : leerItems(slot);
     if (invalidos) problemas.push("artículos completos (descripción, cantidad y precio)");
     const vence = $("#g-vence").value;
+    if (vence && !fechaValida(vence)) problemas.push("fecha de vencimiento válida (AAAA-MM-DD)");
+    if (items.some((it) => !Number.isSafeInteger(subtotal(it)) || subtotal(it) > MONTO_MAX_CENTAVOS)) {
+      problemas.push(`artículos con subtotal menor a ${formatoMXN(MONTO_MAX_CENTAVOS)}`);
+    }
     if (vence && fechaGasto && vence < fechaGasto && $("#g-estado").value === "Pendiente") problemas.push("fecha de vencimiento igual o posterior a la del gasto");
     if (problemas.length) {
       err.textContent = `Falta: ${problemas.join(", ")}.`;
@@ -292,7 +312,7 @@ function abrirFormulario(ctx, gasto = null) {
       return;
     }
     if (items.length) {
-      const sumaItems = items.reduce((acc, it) => acc + Math.round(it.cantidad * it.precioUnitarioCentavos), 0);
+      const sumaItems = items.reduce((acc, it) => acc + subtotal(it), 0);
       if (sumaItems !== monto && !confirm(`La suma de artículos (${formatoMXN(sumaItems)}) no coincide con el monto (${formatoMXN(monto)}). ¿Guardar así?`)) return;
     }
 
@@ -303,7 +323,10 @@ function abrirFormulario(ctx, gasto = null) {
       const lento = () => {
         btn.textContent = "Sin conexión… reintentando";
         // Mensaje fijo en el formulario (el aviso flotante se oculta a los 8 s).
-        err.textContent = "Sin conexión: el gasto AÚN NO se guarda. No cierres la app; se enviará solo al volver la señal.";
+        // Alta: va en cola y se envía sola. Edición: es transacción y necesita red.
+        err.textContent = editando
+          ? "Sin conexión: el cambio AÚN NO se guarda. Si no regresa la señal, se cancelará y podrás reintentar."
+          : "Sin conexión: el gasto AÚN NO se guarda. No cierres la app; se enviará solo al volver la señal.";
         err.hidden = false;
         mostrarAviso("Sin conexión: el gasto AÚN NO se guarda. No cierres la app.");
       };
@@ -350,10 +373,12 @@ function abrirFormulario(ctx, gasto = null) {
       btn.disabled = false;
       btn.textContent = editando ? "Guardar cambios" : "Guardar gasto";
       err.textContent = e2?.code === "permission-denied"
-        ? "No tienes permiso para guardar este gasto."
-        : e2?.code === "sin-conexion"
-          ? "Sin conexión. Conéctate a internet e intenta de nuevo."
-          : "No se pudo guardar. Revisa tu conexión e intenta de nuevo.";
+        ? "No tienes permiso para guardar este gasto (o cambió mientras lo editabas). Cierra y vuelve a abrirlo."
+        : ["sin-conexion", "unavailable", "failed-precondition"].includes(e2?.code)
+          ? "Sin conexión. El gasto NO se guardó: conéctate e intenta de nuevo."
+          : e2?.code === "not-found"
+            ? "Ese gasto ya no existe."
+            : "No se pudo guardar. Revisa tu conexión e intenta de nuevo.";
       err.hidden = false;
       reportarError(e2, editando ? "gastos.editar" : "gastos.crear", "El gasto NO se guardó.");
     }
@@ -368,11 +393,11 @@ function leerItems(slot) {
   const items = [];
   slot.querySelectorAll(".item-fila").forEach((f) => {
     const descripcion = f.querySelector(".i-desc").value.trim();
-    const cantidad = Number(f.querySelector(".i-cant").value.replace(",", "."));
+    const cantidad = leerCantidad(f.querySelector(".i-cant").value);
     const precio = pesosACentavos(f.querySelector(".i-precio").value);
     const vacia = !descripcion && !f.querySelector(".i-precio").value.trim();
     if (vacia) return;
-    if (!descripcion || !(cantidad > 0) || precio === null) { invalidos++; return; }
+    if (!descripcion || cantidad === null || precio === null) { invalidos++; return; }
     items.push({ descripcion, cantidad, precioUnitarioCentavos: precio });
   });
   return { items, invalidos };
@@ -440,7 +465,7 @@ async function abrirDetalle(ctx, g) {
     try {
       await esperarEscritura(() => anularGasto(g, motivo.trim(), sesion.user.uid), () => {
         bAnular.textContent = "Sin conexión… reintentando";
-        mostrarAviso("Sin conexión: la anulación AÚN NO se guarda. No cierres la app.");
+        mostrarAviso("Sin conexión: la anulación AÚN NO se guarda.");
       });
       slot.innerHTML = `<p class="nota ok">✓ Gasto anulado.</p>`;
       await cargar(ctx);
@@ -448,7 +473,9 @@ async function abrirDetalle(ctx, g) {
       bAnular.disabled = false; bEditar.disabled = false;
       bAnular.textContent = "Anular";
       const e = slot.querySelector("#d-error");
-      e.textContent = err?.code === "sin-conexion" ? "Sin conexión. Intenta de nuevo con señal." : "No se pudo anular.";
+      e.textContent = ["sin-conexion", "unavailable", "failed-precondition"].includes(err?.code)
+        ? "Sin conexión. NO se anuló: intenta de nuevo con señal."
+        : "No se pudo anular.";
       e.hidden = false;
       reportarError(err, "gastos.anular", "El gasto NO se anuló.");
     }

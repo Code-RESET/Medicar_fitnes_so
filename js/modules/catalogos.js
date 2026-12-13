@@ -54,7 +54,7 @@ async function pintar(slot, coleccion, titulo) {
     const nombre = e.target.querySelector("input").value.trim();
     if (!nombre) return;
     if (lista.some((x) => x.nombre.trim().toLowerCase() === nombre.toLowerCase())) {
-      reportarError(new Error(`Duplicado: ${nombre}`), `catalogos.duplicado.${coleccion}`, `"${nombre}" ya existe en ${titulo}.`);
+      mostrarAviso(`"${nombre}" ya existe en ${titulo}.`); // aviso al usuario, no es error del sistema
       return;
     }
     const boton = e.target.querySelector("button");

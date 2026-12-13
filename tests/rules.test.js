@@ -34,7 +34,9 @@ beforeEach(async () => {
     await setDoc(doc(db, "socios/efren"), { nombre: "Efrén", rol: "admin", activo: true });
     await setDoc(doc(db, "socios/ana"), { nombre: "Ana", rol: "socio", activo: true });
     await setDoc(doc(db, "socios/beto"), { nombre: "Beto", rol: "socio", activo: false });
-    await setDoc(doc(db, "gastos/g-ana"), gasto("ana"));
+    await setDoc(doc(db, "categorias/insumos"), { nombre: "Insumos", activo: true });
+    await setDoc(doc(db, "proveedores/p1"), { nombre: "Farmacia", activo: true });
+    await setDoc(doc(db, "gastos/g-ana"), gasto("ana", { version: 1 }));
   });
 });
 
@@ -47,6 +49,42 @@ function gasto(socioId, extra = {}) {
     estado: "Pagado", anulado: false, createdBy: socioId, updatedBy: socioId, ...extra,
   };
 }
+
+// ---------- Ayudantes: escriben IGUAL que la app (js/data/gastos.js) ----------
+// Alta: gasto (version 1) + artículos + bitácora "<id>_1" en un batch.
+async function crear(uid, socioId, extra = {}, { items = [], bitacora = {}, sinBitacora = false } = {}) {
+  const d = db(uid);
+  const b = writeBatch(d);
+  const ref = doc(collection(d, "gastos"));
+  const datos = gasto(socioId, { createdBy: uid, updatedBy: uid, version: 1,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), itemsCount: items.length, ...extra });
+  b.set(ref, datos);
+  for (const it of items) b.set(doc(collection(ref, "items")), it);
+  if (!sinBitacora) {
+    b.set(doc(d, "bitacora", `${ref.id}_1`), { accion: "crear", coleccion: "gastos", docId: ref.id, socioId: uid,
+      fecha: serverTimestamp(), antes: null, despues: { concepto: datos.concepto, montoCentavos: datos.montoCentavos }, ...bitacora });
+  }
+  return { commit: () => b.commit(), ref };
+}
+
+// Edición/anulación: versión + 1 y bitácora "<id>_<version>".
+async function editar(uid, gastoId, cambios, { accion = "editar", version, bitacora = {}, sinBitacora = false, idBitacora } = {}) {
+  let actual;
+  await env.withSecurityRulesDisabled(async (ctx) => { actual = (await getDoc(doc(ctx.firestore(), "gastos", gastoId))).data(); });
+  const v = version ?? (actual.version || 0) + 1;
+  const d = db(uid);
+  const b = writeBatch(d);
+  b.update(doc(d, "gastos", gastoId), { ...cambios, version: v, updatedBy: uid, updatedAt: serverTimestamp() });
+  if (!sinBitacora) {
+    const antes = Object.fromEntries(Object.keys(cambios).filter((k) => k !== "updatedBy").map((k) => [k, actual[k] ?? null]));
+    const despues = Object.fromEntries(Object.keys(cambios).filter((k) => k !== "updatedBy").map((k) => [k, cambios[k]]));
+    b.set(doc(d, "bitacora", idBitacora ?? `${gastoId}_${v}`), { accion, coleccion: "gastos", docId: gastoId, socioId: uid,
+      fecha: serverTimestamp(), antes, despues, ...bitacora });
+  }
+  return b.commit();
+}
+
+const alta = async (...a) => (await crear(...a)).commit();
 
 // ---------- Acceso general ----------
 test("sin sesión no lee nada", async () => {
@@ -66,71 +104,112 @@ test("socio activo lee todos los gastos (transparencia)", async () => {
 });
 
 // ---------- Crear gastos ----------
-test("socio crea gasto a su nombre", async () => {
-  await assertSucceeds(addDoc(collection(db("ana"), "gastos"), gasto("ana")));
+test("socio crea gasto a su nombre (con bitácora)", async () => {
+  await assertSucceeds(alta("ana", "ana"));
+});
+
+test("crear gasto SIN bitácora se rechaza", async () => {
+  await assertFails(alta("ana", "ana", {}, { sinBitacora: true }));
 });
 
 test("socio NO crea gasto a nombre de otro", async () => {
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("efren", { createdBy: "ana", updatedBy: "ana" })));
+  await assertFails(alta("ana", "efren"));
 });
 
 test("admin crea gasto a nombre de otro socio", async () => {
-  await assertSucceeds(addDoc(collection(db("efren"), "gastos"), gasto("ana", { createdBy: "efren", updatedBy: "efren" })));
+  await assertSucceeds(alta("efren", "ana"));
 });
 
 test("monto con decimales (no centavos enteros) se rechaza", async () => {
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { montoCentavos: 250.5 })));
+  await assertFails(alta("ana", "ana", { montoCentavos: 250.5 }));
 });
 
 test("monto cero o negativo se rechaza", async () => {
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { montoCentavos: 0 })));
+  await assertFails(alta("ana", "ana", { montoCentavos: 0 }));
 });
 
 test("campo desconocido se rechaza", async () => {
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { rol: "admin" })));
+  await assertFails(alta("ana", "ana", { rol: "admin" }));
 });
 
 test("no se puede crear un gasto ya anulado", async () => {
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { anulado: true })));
+  await assertFails(alta("ana", "ana", { anulado: true }));
 });
 
 test("gasto para un socio que no existe se rechaza", async () => {
-  await assertFails(addDoc(collection(db("efren"), "gastos"), gasto("fantasma", { createdBy: "efren", updatedBy: "efren" })));
+  await assertFails(alta("efren", "fantasma"));
 });
 
 test("socio inactivo no crea gastos", async () => {
-  await assertFails(addDoc(collection(db("beto"), "gastos"), gasto("beto")));
+  await assertFails(alta("beto", "beto"));
+});
+
+test("categoría o proveedor inexistente se rechaza; proveedor vacío se acepta", async () => {
+  await assertFails(alta("ana", "ana", { categoriaId: "no-existe" }));
+  await assertFails(alta("ana", "ana", { proveedorId: "no-existe" }));
+  await assertSucceeds(alta("ana", "ana", { proveedorId: "p1" }));
+  await assertSucceeds(alta("ana", "ana", { proveedorId: "" }));
+});
+
+test("fecha imposible se rechaza", async () => {
+  await assertFails(alta("ana", "ana", { fechaGasto: "9999-99-99" }));
+  await assertFails(alta("ana", "ana", { fechaGasto: "2026-13-01" }));
+  await assertFails(alta("ana", "ana", { fechaVencimiento: "2026-12-32" }));
+});
+
+test("sin createdAt/updatedAt o con fecha inventada se rechaza", async () => {
+  const fechaFalsa = Timestamp.fromDate(new Date("2020-01-01"));
+  await assertFails(alta("ana", "ana", { createdAt: fechaFalsa }));
+  const d = db("ana");
+  const b = writeBatch(d);
+  const ref = doc(collection(d, "gastos"));
+  b.set(ref, gasto("ana", { version: 1 })); // sin marcas de tiempo
+  b.set(doc(d, "bitacora", `${ref.id}_1`), { accion: "crear", coleccion: "gastos", docId: ref.id, socioId: "ana", fecha: serverTimestamp(), antes: null, despues: {} });
+  await assertFails(b.commit());
 });
 
 // ---------- Editar / anular ----------
-test("socio edita su gasto", async () => {
-  await assertSucceeds(updateDoc(doc(db("ana"), "gastos/g-ana"), { concepto: "Gasas", updatedBy: "ana" }));
+test("socio edita su gasto (con bitácora)", async () => {
+  await assertSucceeds(editar("ana", "g-ana", { concepto: "Gasas" }));
+});
+
+test("editar SIN bitácora se rechaza", async () => {
+  await assertFails(editar("ana", "g-ana", { montoCentavos: 99999900 }, { sinBitacora: true }));
+});
+
+test("editar sin subir la versión, o saltándola, se rechaza", async () => {
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { version: 1 }));
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { version: 5 }));
 });
 
 test("socio anula su gasto", async () => {
-  await assertSucceeds(updateDoc(doc(db("ana"), "gastos/g-ana"), { anulado: true, motivoAnulacion: "duplicado", updatedBy: "ana" }));
+  await assertSucceeds(editar("ana", "g-ana", { anulado: true, motivoAnulacion: "duplicado" }, { accion: "anular" }));
 });
 
 test("socio NO reasigna su gasto a otro socio", async () => {
-  await assertFails(updateDoc(doc(db("ana"), "gastos/g-ana"), { socioId: "efren", updatedBy: "ana" }));
+  await assertFails(editar("ana", "g-ana", { socioId: "efren" }));
 });
 
 test("socio NO des-anula un gasto", async () => {
   await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "gastos/g-ana"), { anulado: true }));
-  await assertFails(updateDoc(doc(db("ana"), "gastos/g-ana"), { anulado: false, updatedBy: "ana" }));
+  await assertFails(editar("ana", "g-ana", { anulado: false }));
 });
 
 test("otro socio NO edita gasto ajeno", async () => {
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "socios/carlos"), { nombre: "Carlos", rol: "socio", activo: true }));
-  await assertFails(updateDoc(doc(db("carlos"), "gastos/g-ana"), { concepto: "x", updatedBy: "carlos" }));
+  await assertFails(editar("carlos", "g-ana", { concepto: "x" }));
 });
 
 test("admin edita/anula gasto ajeno", async () => {
-  await assertSucceeds(updateDoc(doc(db("efren"), "gastos/g-ana"), { anulado: true, updatedBy: "efren" }));
+  await assertSucceeds(editar("efren", "g-ana", { anulado: true, motivoAnulacion: "error" }, { accion: "anular" }));
 });
 
 test("updatedBy falso se rechaza", async () => {
-  await assertFails(updateDoc(doc(db("ana"), "gastos/g-ana"), { concepto: "x", updatedBy: "efren" }));
+  const d = db("ana");
+  const b = writeBatch(d);
+  b.update(doc(d, "gastos/g-ana"), { concepto: "x", version: 2, updatedBy: "efren", updatedAt: serverTimestamp() });
+  b.set(doc(d, "bitacora/g-ana_2"), { accion: "editar", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp(), antes: {}, despues: {} });
+  await assertFails(b.commit());
 });
 
 test("nadie borra gastos, ni el admin", async () => {
@@ -139,18 +218,27 @@ test("nadie borra gastos, ni el admin", async () => {
 });
 
 // ---------- Items (qué se compró) ----------
-test("socio crea gasto + artículos en un mismo batch", async () => {
-  const d = db("ana");
-  const b = writeBatch(d);
-  const g = doc(collection(d, "gastos"));
-  b.set(g, gasto("ana", { itemsCount: 1 }));
-  b.set(doc(collection(g, "items")), { descripcion: "Caja de guantes", cantidad: 2, precioUnitarioCentavos: 12525, subtotalCentavos: 25050 });
-  await assertSucceeds(b.commit());
+const item = (extra = {}) => ({ descripcion: "Caja de guantes", cantidad: 2, precioUnitarioCentavos: 12525, subtotalCentavos: 25050, ...extra });
+
+test("socio crea gasto + artículos + bitácora en un mismo batch", async () => {
+  await assertSucceeds(alta("ana", "ana", {}, { items: [item(), item({ descripcion: "Gasas" })] }));
+});
+
+test("artículos fuera de rango se rechazan", async () => {
+  await assertFails(alta("ana", "ana", {}, { items: [item({ subtotalCentavos: 999999999 })] }));
+  await assertFails(alta("ana", "ana", {}, { items: [item({ cantidad: 1e9 })] }));
+});
+
+test("NO se agregan ni cambian artículos después de crear el gasto", async () => {
+  await assertFails(addDoc(collection(db("ana"), "gastos/g-ana/items"), item()));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "gastos/g-ana/items/i1"), item()));
+  await assertFails(setDoc(doc(db("ana"), "gastos/g-ana/items/i1"), item({ subtotalCentavos: 1 })));
+  await assertFails(deleteDoc(doc(db("ana"), "gastos/g-ana/items/i1")));
 });
 
 test("otro socio NO agrega artículos al gasto ajeno", async () => {
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "socios/carlos"), { nombre: "Carlos", rol: "socio", activo: true }));
-  await assertFails(addDoc(collection(db("carlos"), "gastos/g-ana/items"), { descripcion: "x", cantidad: 1, precioUnitarioCentavos: 1, subtotalCentavos: 1 }));
+  await assertFails(addDoc(collection(db("carlos"), "gastos/g-ana/items"), item()));
 });
 
 // ---------- Socios ----------
@@ -180,74 +268,67 @@ test("solo admin crea categorías", async () => {
 });
 
 test("socio crea proveedor pero no lo edita", async () => {
-  await assertSucceeds(setDoc(doc(db("ana"), "proveedores/p1"), { nombre: "Farmacia X", activo: true }));
-  await assertFails(updateDoc(doc(db("ana"), "proveedores/p1"), { activo: false }));
-  await assertSucceeds(updateDoc(doc(db("efren"), "proveedores/p1"), { activo: false }));
+  await assertSucceeds(setDoc(doc(db("ana"), "proveedores/p2"), { nombre: "Farmacia X", activo: true }));
+  await assertFails(updateDoc(doc(db("ana"), "proveedores/p2"), { activo: false }));
+  await assertSucceeds(updateDoc(doc(db("efren"), "proveedores/p2"), { activo: false }));
 });
 
-// ---------- Bitácora y errores ----------
-test("bitácora: socio escribe a su nombre, no la lee; admin sí la lee", async () => {
-  // Como la app: gasto + bitácora en el mismo batch.
-  const dAna = db("ana");
-  const b = writeBatch(dAna);
-  b.update(doc(dAna, "gastos/g-ana"), { concepto: "Gasas", updatedBy: "ana", updatedAt: serverTimestamp() });
-  b.set(doc(dAna, "bitacora/b1"), { accion: "editar", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp() });
-  await assertSucceeds(b.commit());
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b2"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "efren", fecha: serverTimestamp() }));
-  await assertFails(getDoc(doc(db("ana"), "bitacora/b1")));
-  await assertSucceeds(getDoc(doc(db("efren"), "bitacora/b1")));
-  await assertFails(updateDoc(doc(db("efren"), "bitacora/b1"), { accion: "anular" }));
+// ---------- Bitácora ----------
+test("bitácora: socio no la lee; admin sí; nadie la cambia", async () => {
+  await assertSucceeds(editar("ana", "g-ana", { concepto: "Gasas" }));
+  await assertFails(getDoc(doc(db("ana"), "bitacora/g-ana_2")));
+  await assertSucceeds(getDoc(doc(db("efren"), "bitacora/g-ana_2")));
+  await assertFails(updateDoc(doc(db("efren"), "bitacora/g-ana_2"), { accion: "anular" }));
+  await assertFails(deleteDoc(doc(db("efren"), "bitacora/g-ana_2")));
 });
 
-test("errores: cualquier usuario con sesión reporta, solo admin lee", async () => {
-  await assertSucceeds(setDoc(doc(db("intruso"), "errores/e1"), { uid: "intruso", mensaje: "falló algo", origen: "window.onerror" }));
+test("bitácora: entrada suelta (sin cambiar el gasto) se rechaza", async () => {
+  await assertFails(setDoc(doc(db("ana"), "bitacora/g-ana_2"), { accion: "editar", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp(), antes: {}, despues: {} }));
+  await assertFails(setDoc(doc(db("ana"), "bitacora/x_1"), { accion: "crear", coleccion: "gastos", docId: "no-existe", socioId: "ana", fecha: serverTimestamp(), antes: null, despues: {} }));
+});
+
+test("bitácora: a nombre de otro o con id que no es <gasto>_<version> se rechaza", async () => {
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { bitacora: { socioId: "efren" } }));
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { idBitacora: "otro-id" }));
+});
+
+test("bitácora: 'despues' o 'antes' falsos se rechazan", async () => {
+  await assertFails(editar("ana", "g-ana", { montoCentavos: 99999900 }, { bitacora: { despues: { montoCentavos: 100 } } }));
+  await assertFails(editar("ana", "g-ana", { montoCentavos: 99999900 }, { bitacora: { antes: { montoCentavos: 1 } } }));
+});
+
+test("bitácora: acción equivocada se rechaza ('crear' en edición, 'anular' sin anular)", async () => {
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { accion: "crear" }));
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { accion: "anular" }));
+});
+
+test("bitácora: fecha inventada se rechaza", async () => {
+  await assertFails(editar("ana", "g-ana", { concepto: "x" }, { bitacora: { fecha: Timestamp.fromDate(new Date("2020-01-01")) } }));
+});
+
+// ---------- Errores ----------
+test("errores: socio reporta libremente; no-socio solo 1 con id = su uid; solo admin lee", async () => {
+  await assertSucceeds(setDoc(doc(db("ana"), "errores/e1"), { uid: "ana", mensaje: "falló algo", origen: "window.onerror" }));
+  await assertSucceeds(addDoc(collection(db("ana"), "errores"), { uid: "ana", mensaje: "otro" }));
+  await assertSucceeds(setDoc(doc(db("intruso"), "errores/intruso"), { uid: "intruso", mensaje: "sin perfil" }));
+  await assertFails(setDoc(doc(db("intruso"), "errores/intruso"), { uid: "intruso", mensaje: "otra vez" }));
+  await assertFails(addDoc(collection(db("intruso"), "errores"), { uid: "intruso", mensaje: "spam" }));
   await assertFails(setDoc(doc(db(null), "errores/e2"), { uid: "x", mensaje: "x" }));
   await assertFails(getDoc(doc(db("ana"), "errores/e1")));
   await assertSucceeds(getDoc(doc(db("efren"), "errores/e1")));
 });
 
-// ---------- Colecciones aún bloqueadas ----------
-test("ingresos y liquidaciones siguen cerradas", async () => {
-  await assertFails(setDoc(doc(db("efren"), "ingresos/i1"), { montoCentavos: 100 }));
-  await assertFails(setDoc(doc(db("efren"), "liquidaciones/l1"), { montoCentavos: 100 }));
+test("errores: campos con tope y fecha del servidor", async () => {
+  await assertSucceeds(setDoc(doc(db("ana"), "errores/e3"), { uid: "ana", mensaje: "x", url: "http://a", fecha: serverTimestamp() }));
+  await assertFails(setDoc(doc(db("ana"), "errores/e4"), { uid: "ana", mensaje: "x", userAgent: "x".repeat(301) }));
+  await assertFails(setDoc(doc(db("ana"), "errores/e5"), { uid: "ana", mensaje: "x", fecha: Timestamp.fromDate(new Date("2020-01-01")) }));
 });
 
-// ---------- v0.2.1: endurecimiento ----------
-const fechaFalsa = Timestamp.fromDate(new Date("2020-01-01"));
-
-test("bitácora: entrada suelta (sin cambiar el gasto en el mismo batch) se rechaza", async () => {
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b6"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp() }));
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b7"), { accion: "crear", coleccion: "gastos", docId: "no-existe", socioId: "ana", fecha: serverTimestamp() }));
-});
-
-test("bitácora: crear gasto + artículos + bitácora en un batch (flujo real de la app)", async () => {
-  const d = db("ana");
-  const b = writeBatch(d);
-  const ref = doc(collection(d, "gastos"));
-  b.set(ref, gasto("ana", { itemsCount: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
-  b.set(doc(collection(ref, "items")), { descripcion: "x", cantidad: 1, precioUnitarioCentavos: 100, subtotalCentavos: 100 });
-  b.set(doc(collection(d, "bitacora")), { accion: "crear", coleccion: "gastos", docId: ref.id, socioId: "ana", fecha: serverTimestamp(), antes: null, despues: { concepto: "Guantes" } });
-  await assertSucceeds(b.commit());
-});
-
-test("bitácora: fecha inventada o sin fecha se rechaza", async () => {
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b3"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: fechaFalsa }));
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b4"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana" }));
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b5"), { accion: "crear", coleccion: "socios", docId: "ana", socioId: "ana", fecha: serverTimestamp() }));
-});
-
-test("gasto: createdAt/updatedAt deben ser hora del servidor", async () => {
-  await assertSucceeds(addDoc(collection(db("ana"), "gastos"), gasto("ana", { createdAt: serverTimestamp(), updatedAt: serverTimestamp() })));
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { createdAt: fechaFalsa })));
-  await assertFails(updateDoc(doc(db("ana"), "gastos/g-ana"), { concepto: "X", updatedBy: "ana", updatedAt: fechaFalsa }));
-  await assertSucceeds(updateDoc(doc(db("ana"), "gastos/g-ana"), { concepto: "X", updatedBy: "ana", updatedAt: serverTimestamp() }));
-});
-
+// ---------- Otros límites ----------
 test("gasto: textos opcionales con tope de tamaño", async () => {
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { motivoAnulacion: "x".repeat(301) })));
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { proveedorId: 123 })));
-  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { itemsCount: 1.5 })));
-  await assertSucceeds(addDoc(collection(db("ana"), "gastos"), gasto("ana", { proveedorId: "p1", itemsCount: 2 })));
+  await assertFails(alta("ana", "ana", { motivoAnulacion: "x".repeat(301) }));
+  await assertFails(alta("ana", "ana", { proveedorId: 123 }));
+  await assertFails(alta("ana", "ana", { itemsCount: 1.5 }));
 });
 
 test("socio: color solo como #RRGGBB", async () => {
@@ -255,8 +336,8 @@ test("socio: color solo como #RRGGBB", async () => {
   await assertFails(setDoc(doc(db("efren"), "socios/dani"), { nombre: "Dani", rol: "socio", activo: true, color: "red;background:url(x)" }));
 });
 
-test("errores: campos con tope y fecha del servidor", async () => {
-  await assertSucceeds(setDoc(doc(db("ana"), "errores/e3"), { uid: "ana", mensaje: "x", url: "http://a", fecha: serverTimestamp() }));
-  await assertFails(setDoc(doc(db("ana"), "errores/e4"), { uid: "ana", mensaje: "x", userAgent: "x".repeat(301) }));
-  await assertFails(setDoc(doc(db("ana"), "errores/e5"), { uid: "ana", mensaje: "x", fecha: fechaFalsa }));
+// ---------- Colecciones aún bloqueadas ----------
+test("ingresos y liquidaciones siguen cerradas", async () => {
+  await assertFails(setDoc(doc(db("efren"), "ingresos/i1"), { montoCentavos: 100 }));
+  await assertFails(setDoc(doc(db("efren"), "liquidaciones/l1"), { montoCentavos: 100 }));
 });

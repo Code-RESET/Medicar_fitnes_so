@@ -13,7 +13,7 @@
 
 import { db } from "../firebase-config.js";
 import {
-  collection, doc, query, where, orderBy, getDocsFromServer, writeBatch, serverTimestamp,
+  collection, doc, query, where, orderBy, getDocsFromServer, writeBatch, runTransaction, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { conTiempo } from "../utils/red.js";
 
@@ -38,14 +38,21 @@ export async function listarItems(gastoId) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-function registroBitacora(batch, uid, accion, docId, antes, despues) {
-  batch.set(doc(collection(db, "bitacora")), {
+// La bitácora tiene id "<gastoId>_<version>": las reglas exigen que cada
+// versión del gasto tenga su entrada en el mismo batch/transacción.
+function datosBitacora(uid, accion, docId, antes, despues) {
+  return {
     accion, coleccion: "gastos", docId, socioId: uid,
     fecha: serverTimestamp(), antes: antes ?? null, despues: despues ?? null,
-  });
+  };
 }
 
+const refBitacora = (gastoId, version) => doc(db, "bitacora", `${gastoId}_${version}`);
+
 /**
+ * Alta: gasto + artículos + bitácora en un solo writeBatch (todo o nada).
+ * Un batch, a diferencia de una transacción, se queda en cola sin red y se
+ * envía solo al volver la señal.
  * @param {object} datos  campos del gasto (sin createdBy/updatedBy/anulado)
  * @param {Array} items   [{ descripcion, cantidad, precioUnitarioCentavos }]
  * @param {string} uid    usuario que captura
@@ -53,45 +60,61 @@ function registroBitacora(batch, uid, accion, docId, antes, despues) {
 export async function crearGasto(datos, items, uid) {
   const batch = writeBatch(db);
   const ref = doc(collection(db, "gastos"));
-  const gasto = {
+  batch.set(ref, {
     ...datos,
     anulado: false,
     itemsCount: items.length,
+    version: 1,
     createdBy: uid,
     updatedBy: uid,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  };
-  batch.set(ref, gasto);
+  });
   for (const it of items) {
     batch.set(doc(collection(ref, "items")), {
       descripcion: it.descripcion,
       cantidad: it.cantidad,
       precioUnitarioCentavos: it.precioUnitarioCentavos,
-      subtotalCentavos: Math.round(it.cantidad * it.precioUnitarioCentavos),
+      subtotalCentavos: subtotal(it),
     });
   }
-  registroBitacora(batch, uid, "crear", ref.id, null, datos);
+  batch.set(refBitacora(ref.id, 1), datosBitacora(uid, "crear", ref.id, null, datos));
   await batch.commit();
   return ref.id;
 }
 
+export function subtotal(it) {
+  return Math.round(it.cantidad * it.precioUnitarioCentavos);
+}
+
+/**
+ * Editar y anular usan una TRANSACCIÓN: lee la versión actual del gasto en el
+ * servidor y escribe la siguiente. Si otro socio lo cambió al mismo tiempo,
+ * Firestore reintenta con los datos nuevos (no se pisan cambios) y el "antes"
+ * de la bitácora siempre es el real.
+ */
+async function escribirVersion(gastoId, uid, accion, construir) {
+  const ref = doc(db, "gastos", gastoId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw Object.assign(new Error("El gasto ya no existe."), { code: "not-found" });
+    const actual = snap.data();
+    const version = (actual.version || 0) + 1;
+    const { cambios, despues } = construir(actual);
+    const antes = Object.fromEntries(Object.keys(despues).map((k) => [k, actual[k] ?? null]));
+    tx.update(ref, { ...cambios, version, updatedBy: uid, updatedAt: serverTimestamp() });
+    tx.set(refBitacora(gastoId, version), datosBitacora(uid, accion, gastoId, antes, despues));
+  });
+}
+
 export async function actualizarGasto(gasto, cambios, uid) {
-  const batch = writeBatch(db);
-  batch.update(doc(db, "gastos", gasto.id), { ...cambios, updatedBy: uid, updatedAt: serverTimestamp() });
-  const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, gasto[k] ?? null]));
-  registroBitacora(batch, uid, "editar", gasto.id, antes, cambios);
-  await batch.commit();
+  await escribirVersion(gasto.id, uid, "editar", () => ({ cambios, despues: cambios }));
 }
 
 export async function anularGasto(gasto, motivo, uid) {
-  const batch = writeBatch(db);
-  batch.update(doc(db, "gastos", gasto.id), {
-    anulado: true,
-    motivoAnulacion: motivo.slice(0, 200),
-    updatedBy: uid,
-    updatedAt: serverTimestamp(),
-  });
-  registroBitacora(batch, uid, "anular", gasto.id, { anulado: false }, { anulado: true, motivoAnulacion: motivo });
-  await batch.commit();
+  const m = motivo.slice(0, 200);
+  await escribirVersion(gasto.id, uid, "anular", () => ({
+    cambios: { anulado: true, motivoAnulacion: m },
+    despues: { anulado: true, motivoAnulacion: m },
+  }));
 }

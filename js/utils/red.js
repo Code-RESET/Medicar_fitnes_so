@@ -22,6 +22,10 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 
+export function hayEscriturasPendientes() {
+  return escriturasPendientes > 0;
+}
+
 export function sinRed() {
   return navigator.onLine === false;
 }

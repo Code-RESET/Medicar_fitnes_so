@@ -8,12 +8,31 @@
 
 const formato = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
-// "1,250.5" -> 125050 ; devuelve null si no es un monto válido.
+// Limpia un número escrito por el usuario. La coma SOLO se acepta como
+// separador de miles en grupos de 3 ("1,250.50"). "12,50" se rechaza en
+// lugar de convertirse en 1250 (antes pasaba eso, en silencio).
+// Devuelve { enteros, dec } o null.
+function partesNumero(texto) {
+  const limpio = String(texto ?? "").replace(/[\s$]/g, "");
+  if (!/\d/.test(limpio)) return null;
+  if (!/^(\d{1,3}(,\d{3})+|\d*)(\.\d+)?$/.test(limpio)) return null;
+  const [enteros, dec = ""] = limpio.replace(/,/g, "").split(".");
+  return { enteros: enteros || "0", dec };
+}
+
+// "1,250.5" -> 125050 ; ".5" -> 50 ; "12,50" -> null (ambiguo).
 export function pesosACentavos(texto) {
-  const limpio = String(texto ?? "").replace(/[,\s$]/g, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(limpio)) return null;
-  const [enteros, dec = ""] = limpio.split(".");
-  return Number(enteros) * 100 + Number(dec.padEnd(2, "0"));
+  const p = partesNumero(texto);
+  if (!p || p.dec.length > 2) return null;
+  return Number(p.enteros) * 100 + Number(p.dec.padEnd(2, "0"));
+}
+
+// Cantidades de artículos (pueden llevar decimales: 1.5 kg). null si no es válida.
+export function leerCantidad(texto) {
+  const p = partesNumero(texto);
+  if (!p || p.dec.length > 3) return null;
+  const n = Number(`${p.enteros}.${p.dec || "0"}`);
+  return n > 0 && n <= 100000 ? n : null;
 }
 
 export function formatoMXN(centavos) {

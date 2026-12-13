@@ -2,7 +2,7 @@ rules_version = '2';
 
 // ============================================================
 // firestore.rules — Control de gastos por socio (Medicar)
-// Versión: 0.2.2
+// Versión: 0.2.3
 //
 // Principios:
 //  1. Todo cerrado por defecto: lo que no está permitido aquí, se niega.
@@ -42,8 +42,17 @@ service cloud.firestore {
     }
 
     function esFechaISO(v) {
-      // "AAAA-MM-DD"
-      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      // "AAAA-MM-DD" con mes 01-12 y día 01-31 (años 2000-2099)
+      return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function rutaGasto(id) {
+      return /databases/$(database)/documents/gastos/$(id);
+    }
+
+    // Entrada de bitácora de la versión `v` de un gasto: id "<gastoId>_<v>".
+    function rutaBitacora(gastoId, v) {
+      return /databases/$(database)/documents/bitacora/$(gastoId + '_' + string(v));
     }
 
     // Opcional: si el campo viene, debe ser texto de máximo `max` caracteres.
@@ -55,12 +64,6 @@ service cloud.firestore {
     // Evita fechas inventadas desde el teléfono.
     function horaServidorOpcional(d, campo) {
       return !(campo in d) || d[campo] == request.time;
-    }
-
-    // En un update: si el campo cambia, debe ser la hora del servidor.
-    function horaServidorSiCambia(campo) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([campo])
-        || request.resource.data[campo] == request.time;
     }
 
     // Campos que el cliente NO puede cambiar en un update.
@@ -103,8 +106,12 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.anulado == false
-        && horaServidorOpcional(request.resource.data, 'createdAt')
-        && horaServidorOpcional(request.resource.data, 'updatedAt')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        // Bitácora obligatoria: cada versión del gasto debe llevar su entrada
+        // "<id>_<version>" en el mismo batch. Sin bitácora, no se guarda.
+        && request.resource.data.version == 1
+        && existsAfter(rutaBitacora(gastoId, 1))
         // Un socio solo registra gastos a su nombre; el admin puede capturar por otro.
         && (request.resource.data.socioId == request.auth.uid || esAdmin());
 
@@ -112,7 +119,9 @@ service cloud.firestore {
         && gastoValido(request.resource.data)
         && request.resource.data.updatedBy == request.auth.uid
         && noCambia(['createdBy', 'createdAt'])
-        && horaServidorSiCambia('updatedAt')
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.version == resource.data.version + 1
+        && existsAfter(rutaBitacora(gastoId, request.resource.data.version))
         && (
           esAdmin()
           || (
@@ -132,11 +141,16 @@ service cloud.firestore {
                                  'formaPago', 'pagadoPor', 'estado', 'notas',
                                  'comprobanteUrl', 'anulado', 'motivoAnulacion',
                                  'itemsCount', 'createdBy', 'updatedBy',
-                                 'createdAt', 'updatedAt'])
+                                 'createdAt', 'updatedAt', 'version'])
+          && d.version is int
           && d.socioId is string
           && exists(rutaSocio(d.socioId))
           && esTextoCorto(d.concepto, 120) && d.concepto.size() > 0
           && d.categoriaId is string
+          && exists(/databases/$(database)/documents/categorias/$(d.categoriaId))
+          && (!('proveedorId' in d) || d.proveedorId == null || d.proveedorId == ''
+              || (d.proveedorId is string
+                  && exists(/databases/$(database)/documents/proveedores/$(d.proveedorId))))
           && d.montoCentavos is int && d.montoCentavos > 0 && d.montoCentavos <= 100000000
           && esFechaISO(d.fechaGasto)
           && d.formaPago in ['Efectivo', 'Transferencia', 'Tarjeta', 'Domiciliado']
@@ -155,22 +169,28 @@ service cloud.firestore {
       match /items/{itemId} {
         allow read: if esSocioActivo();
 
-        // getAfter: permite crear el gasto y sus artículos en el mismo batch.
-        allow create, update: if esSocioActivo()
+        // Los artículos solo se crean en el MISMO batch que crea el gasto
+        // (antes no existía, después sí). Después ya no se agregan ni se cambian:
+        // así no se puede alterar lo comprado sin dejar rastro.
+        allow create: if esSocioActivo()
           && itemValido(request.resource.data)
+          && !exists(rutaGasto(gastoId))
+          && existsAfter(rutaGasto(gastoId))
           && getAfter(/databases/$(database)/documents/gastos/$(gastoId)).data.anulado == false
           && (getAfter(/databases/$(database)/documents/gastos/$(gastoId)).data.socioId == request.auth.uid
               || esAdmin());
 
-        allow delete: if false;
+        allow update, delete: if false;
 
         function itemValido(d) {
           return d.keys().hasOnly(['descripcion', 'cantidad', 'precioUnitarioCentavos',
                                    'subtotalCentavos'])
             && esTextoCorto(d.descripcion, 120) && d.descripcion.size() > 0
-            && d.cantidad is number && d.cantidad > 0
+            && d.cantidad is number && d.cantidad > 0 && d.cantidad <= 100000
             && d.precioUnitarioCentavos is int && d.precioUnitarioCentavos >= 0
-            && d.subtotalCentavos is int && d.subtotalCentavos >= 0;
+            && d.precioUnitarioCentavos <= 100000000
+            && d.subtotalCentavos is int && d.subtotalCentavos >= 0
+            && d.subtotalCentavos <= 100000000;
         }
       }
     }
@@ -202,28 +222,58 @@ service cloud.firestore {
     // ---------- bitacora (solo se agrega, solo la lee el admin) ----------
     match /bitacora/{id} {
       allow read: if esAdmin();
-      allow create: if esSocioActivo()
-        && request.resource.data.socioId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['accion', 'coleccion', 'docId', 'socioId',
-                                                 'fecha', 'antes', 'despues'])
-        && request.resource.data.accion in ['crear', 'editar', 'anular']
-        && request.resource.data.coleccion == 'gastos'
-        && request.resource.data.docId is string
-        && request.resource.data.fecha == request.time
-        // Anti-falsificación: la entrada solo vale si en el MISMO batch este
-        // usuario escribió el gasto (updatedBy suyo y updatedAt = ahora).
-        // Así nadie puede inventar entradas sueltas en la bitácora.
-        && getAfter(/databases/$(database)/documents/gastos/$(request.resource.data.docId)).data.updatedBy == request.auth.uid
-        && getAfter(/databases/$(database)/documents/gastos/$(request.resource.data.docId)).data.updatedAt == request.time;
+      allow create: if esSocioActivo() && bitacoraValida(request.resource.data);
       allow update, delete: if false;
+
+      // Anti-falsificación:
+      //  - el id es "<gastoId>_<version>" de la versión que el usuario acaba de
+      //    escribir en el MISMO batch (updatedBy suyo, updatedAt = ahora);
+      //  - "crear" solo para la versión 1; "anular" solo si el gasto quedó anulado;
+      //  - lo que dice "despues" debe coincidir con el gasto guardado, y "antes"
+      //    con el gasto como estaba (campos clave).
+      function bitacoraValida(d) {
+        let g = getAfter(rutaGasto(d.docId)).data;
+        return d.keys().hasOnly(['accion', 'coleccion', 'docId', 'socioId',
+                                 'fecha', 'antes', 'despues'])
+          && d.socioId == request.auth.uid
+          && d.coleccion == 'gastos'
+          && d.docId is string
+          && d.fecha == request.time
+          && d.accion in ['crear', 'editar', 'anular']
+          && id == d.docId + '_' + string(g.version)
+          && g.updatedBy == request.auth.uid
+          && g.updatedAt == request.time
+          && (d.accion == 'crear') == (g.version == 1)
+          && (d.accion != 'anular' || g.anulado == true)
+          && coincide(d.despues, g)
+          && (d.accion == 'crear'
+              ? (!('antes' in d) || d.antes == null)
+              : coincide(d.antes, get(rutaGasto(d.docId)).data));
+      }
+
+      // Cada campo clave que venga en `m` debe ser igual al del gasto `g`.
+      function coincide(m, g) {
+        return m is map && m.keys().size() <= 20
+          && (!('montoCentavos' in m) || m.montoCentavos == g.montoCentavos)
+          && (!('socioId' in m) || m.socioId == g.socioId)
+          && (!('concepto' in m) || m.concepto == g.concepto)
+          && (!('categoriaId' in m) || m.categoriaId == g.categoriaId)
+          && (!('fechaGasto' in m) || m.fechaGasto == g.fechaGasto)
+          && (!('estado' in m) || m.estado == g.estado)
+          && (!('anulado' in m) || m.anulado == g.anulado)
+          && (!('motivoAnulacion' in m) || m.motivoAnulacion == g.get('motivoAnulacion', null));
+      }
     }
 
     // ---------- errores (aviso de errores silenciosos) ----------
-    // Cualquier usuario autenticado puede reportar (aunque aún no sea socio activo,
-    // justo para detectar fallas de configuración). Solo el admin los lee.
+    // Socios activos reportan libremente. Un usuario que NO es socio (cuenta mal
+    // configurada) solo puede dejar UN reporte, con id = su uid: así sirve para
+    // detectar fallas de configuración pero nadie puede inundar la colección.
+    // Solo el admin los lee.
     match /errores/{id} {
       allow read: if esAdmin();
       allow create: if autenticado()
+        && (esSocioActivo() || id == request.auth.uid)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'mensaje', 'origen', 'stack',
                                                  'url', 'userAgent', 'appVersion', 'fecha'])

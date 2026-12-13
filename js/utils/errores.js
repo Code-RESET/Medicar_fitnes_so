@@ -14,12 +14,19 @@
 import { auth, db } from "../firebase-config.js";
 import { APP_VERSION } from "../version.js";
 import {
-  collection, addDoc, serverTimestamp,
+  collection, addDoc, doc, setDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const pendientes = [];
 const MAX_PENDIENTES = 50; // evita crecer sin límite si un error se repite en bucle
-let enviando = false; // evita un ciclo infinito si falla el propio reporte
+let socioActivo = false; // lo pone auth.js cuando confirma el perfil
+let enviando = null; // promesa del envío en curso (evita envíos en paralelo)
+
+// Un usuario que todavía no es socio activo solo puede dejar UN reporte con
+// id = su uid (las reglas lo limitan así para que nadie inunde la colección).
+export function marcarSocioActivo(v) {
+  socioActivo = v;
+}
 
 export function mostrarAviso(texto) {
   let barra = document.getElementById("aviso-error");
@@ -38,24 +45,29 @@ export function mostrarAviso(texto) {
 
 // Envía los reportes de uno en uno. Si llega un error mientras otro se está
 // enviando (pasa siempre que no hay red), se ENCOLA; antes se descartaba.
-async function enviar(registro) {
+function enviar(registro) {
   if (registro && pendientes.length < MAX_PENDIENTES) pendientes.push(registro);
-  const user = auth.currentUser;
-  if (!user || enviando) return;
-  enviando = true;
-  try {
-    while (pendientes.length && auth.currentUser) {
-      const r = pendientes[0];
-      await addDoc(collection(db, "errores"), { ...r, uid: auth.currentUser.uid, fecha: serverTimestamp() });
-      pendientes.shift();
+  if (!auth.currentUser) return Promise.resolve();
+  if (enviando) return enviando; // ya hay un envío en curso: esperar ese mismo
+  enviando = (async () => {
+    try {
+      while (pendientes.length && auth.currentUser) {
+        const r = pendientes[0];
+        const uid = auth.currentUser.uid;
+        const datos = { ...r, uid, fecha: serverTimestamp() };
+        if (socioActivo) await addDoc(collection(db, "errores"), datos);
+        else await setDoc(doc(db, "errores", uid), datos);
+        pendientes.shift();
+      }
+    } catch (e) {
+      // Último recurso: si ni el reporte se puede guardar, al menos consola.
+      // Se queda en la cola y se reintenta en el siguiente error o al volver la red.
+      console.error("No se pudo guardar el error en Firestore:", e);
+    } finally {
+      enviando = null;
     }
-  } catch (e) {
-    // Último recurso: si ni el reporte se puede guardar, al menos consola.
-    // Se queda en la cola y se reintenta en el siguiente error o al volver la red.
-    console.error("No se pudo guardar el error en Firestore:", e);
-  } finally {
-    enviando = false;
-  }
+  })();
+  return enviando;
 }
 
 /**
@@ -80,7 +92,7 @@ export function reportarError(err, origen, mensajeUsuario) {
 
 // Se llama al iniciar sesión para mandar lo que quedó en cola.
 export function enviarPendientes() {
-  enviar();
+  return enviar();
 }
 
 window.addEventListener("online", () => enviar());

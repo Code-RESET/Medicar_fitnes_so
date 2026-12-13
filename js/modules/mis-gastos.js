@@ -7,7 +7,7 @@
 
 import { esc } from "../utils/html.js";
 import { formatoMXN, sumar } from "../utils/dinero.js";
-import { mesActual, rangoMes, nombreMes } from "../utils/fechas.js";
+import { mesActual, rangoMes, nombreMes, mesValido } from "../utils/fechas.js";
 import { totalPor, vigentes, barra } from "../utils/agrupar.js";
 import { reportarError } from "../utils/errores.js";
 import { listarSocios } from "../data/socios.js";
@@ -16,13 +16,18 @@ import { listarGastosRango } from "../data/gastos.js";
 
 let mes = mesActual();
 let socioSel = null;
-let uidAnterior = null; // si cambia el usuario, se reinicia el socio elegido
+let uidAnterior = null; // si cambia el usuario, se reinician socio y mes
+let tk = 0; // turno de consulta: descarta respuestas viejas que lleguen tarde
 
 export async function renderMisGastos(container, sesion) {
   const [socios, categorias, proveedores] = await Promise.all([
     listarSocios(), listar("categorias"), listar("proveedores"),
   ]);
-  if (uidAnterior !== sesion.user.uid) { socioSel = sesion.user.uid; uidAnterior = sesion.user.uid; }
+  if (uidAnterior !== sesion.user.uid) {
+    socioSel = sesion.user.uid;
+    uidAnterior = sesion.user.uid;
+    mes = mesActual();
+  }
 
   container.innerHTML = `
     <div class="vista-head"><h2 class="titulo">Mis gastos</h2></div>
@@ -30,21 +35,25 @@ export async function renderMisGastos(container, sesion) {
       <label class="field"><span>Socio</span><select id="m-socio">
         ${socios.map((s) => `<option value="${esc(s.id)}" ${s.id === socioSel ? "selected" : ""}>${esc(s.nombre)}${s.id === sesion.user.uid ? " (yo)" : ""}</option>`).join("")}
       </select></label>
-      <label class="field"><span>Mes</span><input type="month" id="m-mes" value="${mes}" /></label>
+      <label class="field"><span>Mes</span><input type="month" id="m-mes" value="${mes}" placeholder="AAAA-MM" /></label>
     </div>
     <div id="m-cuerpo"><div class="cargando">Cargando…</div></div>`;
 
   const pintar = async () => {
     const cuerpo = container.querySelector("#m-cuerpo");
     cuerpo.innerHTML = `<div class="cargando">Cargando…</div>`;
+    const turno = ++tk;
+    const mesPedido = mes; // se copia: `mes` puede cambiar mientras se espera
+    const socioPedido = socioSel;
     try {
-      const anio = mes.slice(0, 4);
+      const anio = mesPedido.slice(0, 4);
       // Una sola consulta del año: sirve para el acumulado y para el mes.
-      const delAnio = vigentes(await listarGastosRango(`${anio}-01-01`, `${Number(anio) + 1}-01-01`))
-        .filter((g) => g.socioId === socioSel);
-      const { inicio, fin } = rangoMes(mes);
+      const todos = await listarGastosRango(`${anio}-01-01`, `${Number(anio) + 1}-01-01`);
+      if (turno !== tk) return; // llegó tarde: ya se pidió otro mes/socio
+      const delAnio = vigentes(todos).filter((g) => g.socioId === socioPedido);
+      const { inicio, fin } = rangoMes(mesPedido);
       const delMes = delAnio.filter((g) => g.fechaGasto >= inicio && g.fechaGasto < fin);
-      const socio = socios.find((s) => s.id === socioSel);
+      const socio = socios.find((s) => s.id === socioPedido);
       const color = socio?.color || "#9ACD32";
       const nomCat = mapaNombres(categorias);
       const nomProv = mapaNombres(proveedores);
@@ -60,7 +69,7 @@ export async function renderMisGastos(container, sesion) {
 
       cuerpo.innerHTML = `
         <div class="tarjetas">
-          <div class="tarjeta"><small>Gasto de ${esc(nombreMes(mes))}</small><strong>${formatoMXN(sumar(delMes))}</strong><small>${delMes.length} gasto(s)</small></div>
+          <div class="tarjeta"><small>Gasto de ${esc(nombreMes(mesPedido))}</small><strong>${formatoMXN(sumar(delMes))}</strong><small>${delMes.length} gasto(s)</small></div>
           <div class="tarjeta"><small>Acumulado ${esc(anio)}</small><strong>${formatoMXN(sumar(delAnio))}</strong></div>
           <div class="tarjeta"><small>✓ Pagado</small><strong>${formatoMXN(pagado)}</strong></div>
           <div class="tarjeta"><small>⏳ Pendiente</small><strong>${formatoMXN(pendiente)}</strong></div>
@@ -81,12 +90,21 @@ export async function renderMisGastos(container, sesion) {
         </section>` : ""}
         ` : `<p class="vacio">Sin gastos en este mes.</p>`}`;
     } catch (err) {
+      if (turno !== tk) return;
       cuerpo.innerHTML = `<p class="error-text">No se pudo cargar el resumen.</p>`;
       reportarError(err, "mis-gastos.cargar");
     }
   };
 
   container.querySelector("#m-socio").addEventListener("change", (e) => { socioSel = e.target.value; pintar(); });
-  container.querySelector("#m-mes").addEventListener("change", (e) => { mes = e.target.value || mesActual(); pintar(); });
+  container.querySelector("#m-mes").addEventListener("change", (e) => {
+    const valor = e.target.value.trim();
+    if (valor && !mesValido(valor)) {
+      container.querySelector("#m-cuerpo").innerHTML = `<p class="error-text">Escribe el mes como AAAA-MM (ej. 2026-12).</p>`;
+      return;
+    }
+    mes = valor || mesActual();
+    pintar();
+  });
   await pintar();
 }

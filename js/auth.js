@@ -13,7 +13,12 @@ import {
 import { initRouter, stopRouter } from "./router.js";
 import { cargarPerfil, limpiarCacheSocios } from "./data/socios.js";
 import { limpiarCacheCatalogos } from "./data/catalogos.js";
-import { reportarError, enviarPendientes } from "./utils/errores.js";
+import { reportarError, enviarPendientes, marcarSocioActivo } from "./utils/errores.js";
+import { hayEscriturasPendientes, conTiempo } from "./utils/red.js";
+
+// Señal para el respaldo de index.html: si este módulo no cargó (sin red y sin
+// caché), el formulario no se envía como HTML normal.
+window.__authListo = true;
 
 const loginScreen = document.getElementById("login-screen");
 const appShell = document.getElementById("app-shell");
@@ -43,6 +48,8 @@ loginForm.addEventListener("submit", async (e) => {
 
   try {
     await signInWithEmailAndPassword(auth, email, password);
+    // No dejar la contraseña escrita en pantalla (PC compartida del consultorio).
+    document.getElementById("login-password").value = "";
     // onAuthStateChanged se encarga de mostrar el app-shell
   } catch (err) {
     showError(traducirErrorFirebase(err.code));
@@ -53,6 +60,12 @@ loginForm.addEventListener("submit", async (e) => {
 });
 
 logoutBtn.addEventListener("click", async () => {
+  // Un gasto en cola sin red se envía con la sesión de quien lo capturó:
+  // si sale ahora, no se manda hasta que esa persona vuelva a entrar.
+  if (hayEscriturasPendientes()
+    && !confirm("Hay un cambio que AÚN NO se guarda (sin conexión). Si sales ahora puede perderse. ¿Salir de todos modos?")) {
+    return;
+  }
   try {
     await signOut(auth);
   } catch (err) {
@@ -62,6 +75,8 @@ logoutBtn.addEventListener("click", async () => {
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
+    marcarSocioActivo(false);
+    loginForm.reset(); // que el siguiente no entre con la cuenta del anterior
     stopRouter();
     limpiarCacheSocios();
     limpiarCacheCatalogos();
@@ -69,8 +84,6 @@ onAuthStateChanged(auth, async (user) => {
     loginScreen.hidden = false;
     return;
   }
-
-  enviarPendientes();
 
   // Tener cuenta en Firebase Auth NO basta: hay que estar dado de alta
   // en /socios con activo == true. Si no, se cierra la sesión.
@@ -86,11 +99,17 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   if (!perfil || perfil.activo !== true) {
+    // Antes de cerrar sesión se intenta mandar el reporte (máx. 5 s): después
+    // de signOut, Firestore ya no lo enviaría con la cuenta de esta persona.
+    reportarError(new Error("Cuenta sin perfil de socio activo"), "auth.sinPerfil", "Tu cuenta no está dada de alta.");
+    await conTiempo(enviarPendientes(), 5000).catch((e) => console.error("Reporte no enviado:", e));
     await signOut(auth);
     showError("Tu cuenta no está dada de alta como socio activo. Pide acceso al administrador.");
     return;
   }
 
+  marcarSocioActivo(true);
+  enviarPendientes();
   document.getElementById("user-chip").textContent = `${perfil.nombre}${perfil.rol === "admin" ? " · admin" : ""}`;
   loginScreen.hidden = true;
   appShell.hidden = false;

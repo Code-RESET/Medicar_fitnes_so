@@ -59,7 +59,7 @@ Requiere Node 20+ y Java 21+ (solo para el emulador).
 ```bash
 cd tests
 npm install
-npm test            # corre las 39 pruebas de reglas en el emulador
+npm test            # corre las 48 pruebas de reglas en el emulador
 npm run emulador    # deja corriendo Auth + Firestore locales
 ```
 
@@ -70,10 +70,11 @@ En otra terminal, desde la raíz: `python3 -m http.server 8080` y abre `http://l
 1. Crea un proyecto Firebase de prueba (ej. `medicar-pruebas`). Activa Auth (correo/contraseña) y Firestore.
 2. Pon su config en `DEFAULT_FB_CONFIG` de `js/firebase-config.js`.
 3. Publica reglas: pégalas en Consola → Firestore → Reglas, o desde `tests/`: `npx firebase deploy --config ../firebase.json --only firestore:rules --project <id-de-prueba>`.
-4. Crea los usuarios en Auth y, **desde la consola**, el documento `socios/{uid}` del primer admin (`nombre`, `rol: "admin"`, `activo: true`). Las reglas no permiten que nadie se dé de alta solo.
-5. Recorre el checklist del PR en el proyecto de prueba. Solo entonces repite los pasos 1 a 4 en el proyecto del cliente.
-6. GitHub Pages: Settings → Pages → rama `main`, carpeta `/root`.
-7. Cada vez que cambies archivos, sube `APP_VERSION` en `js/version.js` y `CACHE_VERSION` en `service-worker.js`.
+4. **Cierra el registro público:** en Auth → Settings → User actions, desactiva "Enable create (sign-up)" (si tu proyecto no muestra esa opción, las reglas igual impiden que un desconocido lea datos o llene `errores`). Agrega el dominio de GitHub Pages (`code-reset.github.io`) en Auth → Settings → Authorized domains.
+5. Crea los usuarios en Auth y, **desde la consola**, el documento `socios/{uid}` del primer admin (`nombre`, `rol: "admin"`, `activo: true`). Las reglas no permiten que nadie se dé de alta solo.
+6. Recorre el checklist del PR en el proyecto de prueba. Solo entonces repite los pasos 1 a 5 en el proyecto del cliente.
+7. GitHub Pages: Settings → Pages → rama `main`, carpeta `/root`.
+8. Cada vez que cambies archivos, sube `APP_VERSION` en `js/version.js` y `CACHE_VERSION` en `service-worker.js`.
 
 ## Cómo agregar un módulo nuevo
 
@@ -83,6 +84,7 @@ En otra terminal, desde la raíz: `python3 -m http.server 8080` y abre `http://l
 
 ## Historial
 
+- **0.2.3**: bitácora obligatoria y verificada en cada cambio de gasto (campo `version` + id `<gasto>_<version>`, edición por transacción); artículos solo al crear el gasto; fechas, categorías y proveedores validados en reglas; montos con coma ambigua ("12,50") rechazados; Salir limpia el formulario y avisa si hay cambios sin guardar; app abre sin red (service worker solo cachea el propio sitio y salta la caché HTTP); validación de mes en Firefox/Safari; reportes de no-socios limitados a uno; manifest con nombre propio (48 pruebas).
 - **0.2.2**: la bitácora solo acepta entradas que acompañan un cambio real al gasto en el mismo batch (no se pueden inventar); un gasto Pagado ya no guarda fecha de vencimiento (+2 pruebas).
 - **0.2.1**: sin red ya no hay fallas silenciosas (lecturas desde servidor con tiempo límite, aviso al guardar sin conexión, bloqueo de cerrar con cambios pendientes), cola de reportes de error, doble clic en Catálogos/Anular, editar gasto de socio inactivo ya no lo reasigna, reglas más estrictas (+5 pruebas), mejoras táctiles en móvil.
 - **0.2.0**: reglas de Firestore + pruebas, aviso de errores silenciosos, módulos Gastos, Mis gastos, Inicio y Catálogos, bitácora, modo emulador.

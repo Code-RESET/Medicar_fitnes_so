@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="assets/icon-192.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="Code-Reset" />
+<meta name="apple-mobile-web-app-title" content="Medicar Gastos" />
 
 <link rel="icon" href="assets/icon-192.png" />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
@@ -60,6 +60,21 @@
   </main>
   <footer class="app-version">v<span id="app-version"></span> · Code-Reset</footer>
 </section>
+
+<!-- Respaldo sin red: si auth.js no pudo cargar (sin internet y sin caché del
+     SDK de Firebase), el formulario NO se envía como HTML normal (que llevaba a
+     la página de error del navegador); se muestra un mensaje claro. -->
+<script>
+  document.getElementById("login-form").addEventListener("submit", function (e) {
+    if (window.__authListo) return;
+    e.preventDefault();
+    var p = document.getElementById("login-error");
+    p.textContent = navigator.onLine === false
+      ? "Sin conexión: se necesita internet para entrar."
+      : "La app aún no termina de cargar. Revisa tu conexión y vuelve a intentar.";
+    p.hidden = false;
+  });
+</script>
 
 <!-- errores.js va primero: así atrapa fallas desde el arranque -->
 <script type="module" src="js/utils/errores.js"></script>

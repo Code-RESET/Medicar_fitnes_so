@@ -39,3 +39,17 @@ export function nombreMesCorto(mes) {
   const [a, m] = mes.split("-").map(Number);
   return new Date(a, m - 1, 1).toLocaleDateString("es-MX", { month: "short", year: "numeric" });
 }
+
+// "AAAA-MM" con mes 01-12. En Firefox/Safari de escritorio <input type="month">
+// es un campo de texto y la persona puede escribir cualquier cosa.
+export function mesValido(mes) {
+  return /^20\d{2}-(0[1-9]|1[0-2])$/.test(String(mes || ""));
+}
+
+// "AAAA-MM-DD" real (mismo formato que exige firestore.rules).
+export function fechaValida(f) {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(f || ""))) return false;
+  const [a, m, d] = f.split("-").map(Number);
+  const x = new Date(a, m - 1, d);
+  return x.getMonth() === m - 1 && x.getDate() === d; // descarta 2026-02-30
+}
