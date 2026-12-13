@@ -2,7 +2,9 @@
 // modules/egresos.js
 // Alta, edición, eliminación y filtro por mes de egresos.
 // Esquema: gasto, categoria, monto, diaVencimiento,
-// fechaVencimiento, formaPago, estado (Pagado/Pendiente), notas.
+// fechaVencimiento, formaPago, estado (Pagado/Pendiente), notas,
+// pagadoPor ("caja" o uid del socio que lo pagó de su bolsa),
+// tieneComprobante (la foto vive en comprobantes/{egresoId}).
 // Ordenado por fecha de vencimiento.
 // ============================================================
 
@@ -11,9 +13,10 @@ import { icon } from "../utils/icons.js";
 import { openModal } from "../utils/modal.js";
 import { reportError } from "../utils/errors.js";
 import { showToast } from "../utils/toast.js";
+import { comprimirFoto } from "../utils/image.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
 
-const CATEGORIAS = ["Vivienda", "Deudas", "Otro"];
+const CATEGORIAS = ["Insumos médicos", "Limpieza", "Agua", "Renta", "Luz", "Internet", "Sueldos", "Mantenimiento", "Papelería", "Otro"];
 const FORMAS = ["Domiciliado", "Efectivo", "Transferencia", "Tarjeta"];
 
 export function renderEgresos(container, ctx) {
@@ -85,8 +88,11 @@ export function renderEgresos(container, ctx) {
           <div class="record-meta">
             <span>${escapeHtml(r.categoria || "Sin categoría")}</span>
             <span class="dot-sep">${dueHint}</span>
-            ${r.capturadoPorNombre ? `<span class="dot-sep">${escapeHtml(r.capturadoPorNombre)}</span>` : ""}
+            ${r.pagadoPor ? `<span class="dot-sep">Pagó ${escapeHtml(repo.nombrePagador(r.pagadoPor))}</span>` : ""}
           </div>
+          ${r.tieneComprobante
+            ? `<span class="receipt-tag ok">${icon("receipt")} Con comprobante</span>`
+            : `<span class="receipt-tag missing">${icon("receipt")} Sin comprobante</span>`}
         </div>
         <div class="record-amount">${formatCurrency(r.monto)}</div>
         <span class="record-chevron">${icon("chevronRight")}</span>
@@ -98,6 +104,12 @@ export function renderEgresos(container, ctx) {
   function openForm(record) {
     const isEdit = Boolean(record);
     const dateValue = record ? toInputDate(record.fechaVencimiento) : toInputDate(new Date());
+    const pagadorOptions = [
+      ...repo.socios().map((s) => ({ value: s.uid, label: s.nombre })),
+      { value: "caja", label: "Caja del negocio" },
+    ];
+    // Por defecto: quien está capturando (el caso más común es "yo lo pagué").
+    const pagadorInicial = record?.pagadoPor || appState.user?.uid || "caja";
 
     const html = `
       <div class="modal-header">
@@ -107,11 +119,11 @@ export function renderEgresos(container, ctx) {
       <form id="eg-form" novalidate>
         <label class="field">
           <span class="field-label">Gasto</span>
-          <input type="text" id="f-gasto" required value="${record ? escapeAttr(record.gasto) : ""}" placeholder="Ej. Hipoteca casa (Santander)" />
+          <input type="text" id="f-gasto" required value="${record ? escapeAttr(record.gasto) : ""}" placeholder="Ej. Garrafones de agua" />
         </label>
         <label class="field">
           <span class="field-label">Categoría</span>
-          <input type="text" id="f-categoria" list="eg-categorias" value="${record ? escapeAttr(record.categoria) : ""}" placeholder="Vivienda, Deudas..." />
+          <input type="text" id="f-categoria" list="eg-categorias" value="${record ? escapeAttr(record.categoria) : ""}" placeholder="Insumos, Limpieza, Agua..." />
           <datalist id="eg-categorias">${CATEGORIAS.map((c) => `<option value="${c}">`).join("")}</datalist>
         </label>
         <label class="field">
@@ -120,10 +132,31 @@ export function renderEgresos(container, ctx) {
           <p class="field-error" id="f-monto-error" hidden>Escribe un monto mayor a $0.</p>
         </label>
         <label class="field">
-          <span class="field-label">Fecha de vencimiento</span>
+          <span class="field-label">Fecha del gasto</span>
           <input type="date" id="f-fecha" required value="${dateValue}" />
           <p class="field-error" id="f-fecha-error" hidden>Elige una fecha.</p>
         </label>
+        <div class="field">
+          <span class="field-label">¿Quién pagó?</span>
+          <div class="chip-group" id="f-pagador">
+            ${pagadorOptions
+              .map((o) => `<button type="button" class="chip ${o.value === pagadorInicial ? "active" : ""}" data-value="${escapeAttr(o.value)}">${escapeHtml(o.label)}</button>`)
+              .join("")}
+          </div>
+          <span class="field-hint">Si lo pagaste de tu bolsa, elige tu nombre: así a fin de mes se sabe cuánto puso cada quien.</span>
+        </div>
+        <div class="field">
+          <span class="field-label">Comprobante (foto del ticket o factura)</span>
+          <input type="file" id="f-foto" accept="image/*" capture="environment" hidden />
+          <div class="receipt-box">
+            <img id="f-foto-preview" class="receipt-preview" alt="Comprobante" hidden />
+            <div class="u-flex u-gap-2" style="flex-wrap:wrap;">
+              <button type="button" id="f-foto-btn" class="btn btn-secondary btn-sm">${icon("camera")} ${record?.tieneComprobante ? "Cambiar foto" : "Tomar foto"}</button>
+              ${record?.tieneComprobante ? `<button type="button" id="f-foto-ver" class="btn btn-secondary btn-sm">${icon("receipt")} Ver comprobante</button>` : ""}
+            </div>
+            <span class="field-hint" id="f-foto-status">${record?.tieneComprobante ? "Este gasto ya tiene comprobante." : "Sin comprobante todavía."}</span>
+          </div>
+        </div>
         <label class="field">
           <span class="field-label">Forma de pago</span>
           <input type="text" id="f-forma" list="eg-formas" value="${record ? escapeAttr(record.formaPago) : ""}" placeholder="Domiciliado, Efectivo..." />
@@ -140,6 +173,7 @@ export function renderEgresos(container, ctx) {
           <span class="field-label">Notas (opcional)</span>
           <textarea id="f-notas" rows="2">${record ? escapeHtml(record.notas || "") : ""}</textarea>
         </label>
+        ${isEdit && record.capturadoPorNombre ? `<p class="field-hint">Capturado por ${escapeHtml(record.capturadoPorNombre)}.</p>` : ""}
 
         <div class="modal-actions">
           ${isEdit ? `<button type="button" id="f-delete" class="btn btn-danger">${icon("trash")} Eliminar</button>` : ""}
@@ -160,6 +194,55 @@ export function renderEgresos(container, ctx) {
           estadoValue = btn.dataset.value;
           estadoGroup.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
         });
+
+        let pagadorValue = pagadorInicial;
+        const pagadorGroup = sheet.querySelector("#f-pagador");
+        pagadorGroup.addEventListener("click", (e) => {
+          const btn = e.target.closest("button[data-value]");
+          if (!btn) return;
+          pagadorValue = btn.dataset.value;
+          pagadorGroup.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+
+        // Foto: se comprime en cuanto se elige, para mostrar vista previa
+        // y no hacer esperar al tocar "Agregar".
+        let fotoDataUrl = null;
+        let fotoProcesando = null;
+        const fotoInput = sheet.querySelector("#f-foto");
+        const fotoPreview = sheet.querySelector("#f-foto-preview");
+        const fotoStatus = sheet.querySelector("#f-foto-status");
+        sheet.querySelector("#f-foto-btn").addEventListener("click", () => fotoInput.click());
+        fotoInput.addEventListener("change", () => {
+          const file = fotoInput.files && fotoInput.files[0];
+          if (!file) return;
+          fotoStatus.textContent = "Preparando foto…";
+          fotoProcesando = comprimirFoto(file)
+            .then((url) => {
+              fotoDataUrl = url;
+              fotoPreview.src = url;
+              fotoPreview.hidden = false;
+              fotoStatus.textContent = `Foto lista (${Math.round((url.length * 0.75) / 1024)} KB). Se guarda al tocar ${isEdit ? "Guardar" : "Agregar"}.`;
+            })
+            .catch((err) => {
+              fotoDataUrl = null;
+              fotoStatus.textContent = "No se pudo usar esa foto. Intenta con otra.";
+              reportError(err, "egresos.foto", "No se pudo procesar la foto.");
+            })
+            .finally(() => { fotoProcesando = null; });
+        });
+        sheet.querySelector("#f-foto-ver")?.addEventListener("click", async () => {
+          fotoStatus.textContent = "Cargando comprobante…";
+          try {
+            const url = await repo.getComprobante(record.id);
+            if (!url) { fotoStatus.textContent = "No se encontró la foto."; return; }
+            fotoPreview.src = url;
+            fotoPreview.hidden = false;
+            fotoStatus.textContent = "Toca la foto para verla completa.";
+          } catch (err) {
+            reportError(err, "egresos.verFoto", "No se pudo cargar el comprobante.");
+          }
+        });
+        fotoPreview.addEventListener("click", () => openPhoto(fotoPreview.src));
 
         const form = sheet.querySelector("#eg-form");
         const montoInput = sheet.querySelector("#f-monto");
@@ -193,17 +276,19 @@ export function renderEgresos(container, ctx) {
             formaPago: sheet.querySelector("#f-forma").value.trim() || "Efectivo",
             estado: estadoValue,
             notas: sheet.querySelector("#f-notas").value.trim(),
+            pagadoPor: pagadorValue,
           };
           if (!data.gasto) return;
 
           submitting = true;
           try {
+            if (fotoProcesando) await fotoProcesando; // la foto aún se está comprimiendo
             if (isEdit) {
-              await repo.updateEgreso(record.id, data);
+              await repo.updateEgreso(record.id, data, fotoDataUrl);
               showToast("Egreso actualizado", "success");
             } else {
-              await repo.addEgreso(data);
-              showToast("Egreso agregado", "success");
+              await repo.addEgreso(data, fotoDataUrl);
+              showToast(fotoDataUrl ? "Egreso agregado con comprobante" : "Egreso agregado (sin comprobante)", "success");
             }
             close();
           } catch (err) {
@@ -257,6 +342,7 @@ export function renderEgresos(container, ctx) {
             formaPago: r.formaPago,
             estado: "Pendiente",
             notas: r.notas,
+            pagadoPor: r.pagadoPor || "caja",
           });
         })
       );
@@ -309,6 +395,17 @@ export function renderEgresos(container, ctx) {
     unsubscribeRepo();
     unsubscribeState();
   };
+}
+
+// Visor de la foto a pantalla completa (tocar para cerrar).
+function openPhoto(src) {
+  if (!src) return;
+  const v = document.createElement("div");
+  v.className = "photo-viewer";
+  v.innerHTML = `<img alt="Comprobante" />`;
+  v.querySelector("img").src = src;
+  v.addEventListener("click", () => v.remove());
+  document.body.appendChild(v);
 }
 
 function toInputDate(date) {

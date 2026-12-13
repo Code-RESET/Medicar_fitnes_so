@@ -30,6 +30,11 @@ export function renderDashboard(container, ctx) {
 
     <div class="metrics-grid" id="dash-metrics"></div>
 
+    <div class="card breakdown-card socios-card">
+      <h3>${icon("users")} ¿Quién puso dinero este mes?</h3>
+      <div id="dash-socios"></div>
+    </div>
+
     <div class="card chart-card">
       <h3>Comparativa mes a mes</h3>
       <div class="chart-wrap"><canvas id="dash-chart"></canvas></div>
@@ -52,6 +57,7 @@ export function renderDashboard(container, ctx) {
   const breakdownIngEl = container.querySelector("#dash-breakdown-ingresos");
   const breakdownEgEl = container.querySelector("#dash-breakdown-egresos");
   const canvas = container.querySelector("#dash-chart");
+  const sociosEl = container.querySelector("#dash-socios");
 
   function paintMonthLabel() {
     monthLabelEl.textContent = monthLabel(appState.activeMonth);
@@ -180,8 +186,51 @@ export function renderDashboard(container, ctx) {
     });
   }
 
+  // Lo que Angel pidió resolver: a fin de mes, cuánto puso cada socio
+  // de su bolsa (con y sin comprobante) y cuánto salió de la caja.
+  function paintSocios() {
+    const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
+    const filas = [
+      ...repo.socios().map((s) => ({ key: s.uid, nombre: s.nombre })),
+      { key: "caja", nombre: "Caja del negocio" },
+    ];
+    const sinDato = egresosMes.filter((r) => !r.pagadoPor);
+    if (sinDato.length) filas.push({ key: "", nombre: "Sin indicar quién pagó" });
+
+    const total = sum(egresosMes, "monto") || 1;
+    sociosEl.innerHTML = filas
+      .map((f, i) => {
+        const recs = f.key ? egresosMes.filter((r) => r.pagadoPor === f.key) : sinDato;
+        const monto = sum(recs, "monto");
+        const sinComp = recs.filter((r) => !r.tieneComprobante);
+        const montoSinComp = sum(sinComp, "monto");
+        const pct = Math.round((monto / total) * 100);
+        const color = f.key === "caja" ? "var(--text-faint)" : PALETTE[i % PALETTE.length];
+        return `
+        <div class="breakdown-row-wrap">
+          <div class="breakdown-row">
+            <span class="breakdown-dot" style="background:${color}"></span>
+            <span class="breakdown-name">${escapeHtml(f.nombre)}</span>
+            <span class="breakdown-amount">${formatCurrency(monto)}</span>
+            <span class="breakdown-pct">${pct}%</span>
+          </div>
+          <div class="breakdown-bar-track">
+            <div class="breakdown-bar-fill" style="width:${pct}%; background:${color};"></div>
+          </div>
+          <div class="socio-sub">
+            ${recs.length} gasto${recs.length === 1 ? "" : "s"}
+            ${sinComp.length
+              ? `· <span class="receipt-tag missing" style="margin:0;">${sinComp.length} sin comprobante (${formatCurrency(montoSinComp)})</span>`
+              : recs.length ? `· <span class="receipt-tag ok" style="margin:0;">todo con comprobante</span>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
   function paintMonthDependent() {
     paintMetrics();
+    paintSocios();
     paintBreakdown(breakdownIngEl, ingresos.filter((r) => monthKey(r.fechaPercepcion) === appState.activeMonth), "monto", "Sin ingresos este mes.");
     paintBreakdown(breakdownEgEl, egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth), "monto", "Sin gastos este mes.");
   }

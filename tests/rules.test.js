@@ -15,7 +15,7 @@ import {
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
 import {
-  doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, collection, query, where, serverTimestamp,
+  doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, collection, query, where, serverTimestamp, writeBatch,
 } from "firebase/firestore";
 
 let env;
@@ -55,7 +55,8 @@ function ingreso(uid, extra = {}) {
 function egreso(uid, extra = {}) {
   return {
     gasto: "Renta", categoria: "Renta", monto: 8000, diaVencimiento: 5, fechaVencimiento: new Date("2026-12-05"),
-    formaPago: "Transferencia", estado: "Pendiente", notas: "", capturadoPor: uid, capturadoPorNombre: uid, ...extra,
+    formaPago: "Transferencia", estado: "Pendiente", notas: "", capturadoPor: uid, capturadoPorNombre: uid,
+    pagadoPor: uid, tieneComprobante: false, ...extra,
   };
 }
 const nuevo = (uid, extra) => ({ ...ingreso(uid, extra), creadoEn: serverTimestamp() });
@@ -174,4 +175,80 @@ test("reporte de error con uid ajeno, campos extra o de intruso se rechaza", asy
 test("la ruta vieja users/{uid} de Medicar v1 queda cerrada", async () => {
   await assertFails(setDoc(doc(db("ana"), "users/ana/ingresos/x"), ingreso("ana")));
   await assertFails(getDoc(doc(db("ana"), "users/ana/ingresos/x")));
+});
+
+// ---------- ¿Quién pagó? y comprobantes (v12) ----------
+const FOTO = "data:image/jpeg;base64," + "A".repeat(2000);
+const nuevoEgreso = (uid, extra) => ({ ...egreso(uid, extra), creadoEn: serverTimestamp() });
+
+// Igual que repo.addEgreso(): egreso + foto en un batch.
+function altaConFoto(uid, extra = {}, foto = { imagen: FOTO, subidoPor: uid, subidoEn: serverTimestamp() }) {
+  const d = db(uid);
+  const ref = doc(collection(d, "negocios/medicar/egresos"));
+  const b = writeBatch(d);
+  b.set(ref, nuevoEgreso(uid, { tieneComprobante: true, ...extra }));
+  b.set(doc(d, "negocios/medicar/comprobantes", ref.id), foto);
+  return { commit: () => b.commit(), id: ref.id };
+}
+
+test("socio registra gasto pagado de su bolsa, de otro socio o de la caja", async () => {
+  await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "ana" })));
+  await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "beto" })));
+  await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "caja" })));
+});
+
+test("pagador que no es socio, o sin pagador, se rechaza", async () => {
+  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "ivan" })));
+  const { pagadoPor, ...sin } = nuevoEgreso("ana");
+  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/egresos"), sin));
+  await assertFails(updateDoc(doc(db("ana"), "negocios/medicar/egresos/e1"), { pagadoPor: "ivan" }));
+});
+
+test("gasto con comprobante se guarda junto con su foto; todos la pueden ver", async () => {
+  const alta = altaConFoto("beto");
+  await assertSucceeds(alta.commit());
+  for (const s of SOCIOS) await assertSucceeds(getDoc(doc(db(s), "negocios/medicar/comprobantes", alta.id)));
+  await assertFails(getDoc(doc(db("ivan"), "negocios/medicar/comprobantes", alta.id)));
+});
+
+test("no se puede marcar 'con comprobante' sin subir la foto", async () => {
+  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { tieneComprobante: true })));
+  await assertFails(updateDoc(doc(db("ana"), "negocios/medicar/egresos/e1"), { tieneComprobante: true }));
+});
+
+test("agregar comprobante después (editar) funciona en batch", async () => {
+  const d = db("carla");
+  const b = writeBatch(d);
+  b.update(doc(d, "negocios/medicar/egresos/e1"), { tieneComprobante: true });
+  b.set(doc(d, "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "carla", subidoEn: serverTimestamp() });
+  await assertSucceeds(b.commit());
+});
+
+test("foto que no es JPEG, muy grande, firmada por otro o con campos extra se rechaza", async () => {
+  const malos = [
+    { imagen: "data:image/png;base64,AAAA", subidoPor: "ana", subidoEn: serverTimestamp() },
+    { imagen: "data:image/jpeg;base64," + "A".repeat(900001), subidoPor: "ana", subidoEn: serverTimestamp() },
+    { imagen: FOTO, subidoPor: "beto", subidoEn: serverTimestamp() },
+    { imagen: FOTO, subidoPor: "ana", subidoEn: serverTimestamp(), extra: 1 },
+  ];
+  for (const foto of malos) await assertFails(altaConFoto("ana", {}, foto).commit());
+});
+
+test("foto grande pero válida (~700 000 caracteres, el máximo que genera la app) se acepta", async () => {
+  const grande = "data:image/jpeg;base64," + "A".repeat(700000);
+  await assertSucceeds(altaConFoto("ana", {}, { imagen: grande, subidoPor: "ana", subidoEn: serverTimestamp() }).commit());
+});
+
+test("el intruso no sube comprobantes", async () => {
+  await assertFails(setDoc(doc(db("ivan"), "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "ivan", subidoEn: serverTimestamp() }));
+});
+
+test("borrar gasto borra también su comprobante (batch)", async () => {
+  const alta = altaConFoto("ana");
+  await alta.commit();
+  const d = db("beto");
+  const b = writeBatch(d);
+  b.delete(doc(d, "negocios/medicar/egresos", alta.id));
+  b.delete(doc(d, "negocios/medicar/comprobantes", alta.id));
+  await assertSucceeds(b.commit());
 });

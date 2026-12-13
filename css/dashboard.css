@@ -137,3 +137,9 @@
 @media (min-width: 900px) {
   .breakdown-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- ¿Quién puso dinero este mes? (v12) ---------- */
+.socios-card { margin-bottom: var(--space-5); }
+.socios-card h3 { display: flex; align-items: center; gap: 8px; }
+.socios-card h3 svg { width: 18px; height: 18px; color: var(--accent); }
+.socio-sub { margin-top: 5px; font-size: 0.74rem; color: var(--text-dim); }

@@ -27,6 +27,8 @@ import {
   query,
   where,
   getDocs,
+  getDoc,
+  writeBatch,
   orderBy,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -43,7 +45,7 @@ export async function findNegocioForUser(uid) {
   if (snap.empty) return null;
   const d = snap.docs[0];
   const data = d.data();
-  return { id: d.id, nombre: data.nombre || "", nombres: data.nombres || {} };
+  return { id: d.id, nombre: data.nombre || "", miembros: data.miembros || [], nombres: data.nombres || {} };
 }
 
 // Nombre que se muestra para un socio: el del mapa `nombres` del
@@ -71,6 +73,7 @@ export function createFirestoreRepo(negocio, user) {
   });
   const colRef = (name) => collection(db, "negocios", negocioId, name);
   const docRef = (name, id) => doc(db, "negocios", negocioId, name, id);
+  const fotoDoc = (imagen) => ({ imagen, subidoPor: user.uid, subidoEn: serverTimestamp() });
 
   return {
     isDemo: false,
@@ -98,14 +101,48 @@ export function createFirestoreRepo(negocio, user) {
       await deleteDoc(docRef("ingresos", id));
     },
 
-    async addEgreso(data) {
-      await addDoc(colRef("egresos"), { ...data, ...firma() });
+    // "¿Quién pagó?": "caja" = dinero del negocio; si no, uid del socio.
+    nombrePagador(pagadoPor) {
+      if (!pagadoPor) return "";
+      if (pagadoPor === "caja") return "Caja del negocio";
+      return negocio.nombres[pagadoPor] || "Socio";
     },
-    async updateEgreso(id, data) {
-      await updateDoc(docRef("egresos", id), data);
+
+    // Lista de socios para el selector "¿Quién pagó?".
+    socios() {
+      return negocio.miembros.map((uid) => ({
+        uid,
+        nombre: negocio.nombres[uid] || "Socio",
+      }));
+    },
+
+    // Egresos + comprobante: la foto vive en OTRO documento
+    // (negocios/{id}/comprobantes/{egresoId}) para que la lista de
+    // egresos no descargue todas las fotos cada vez que se abre.
+    // Se guardan en un writeBatch: o se guardan los dos, o ninguno
+    // (nunca queda un gasto marcado "con comprobante" sin foto).
+    async addEgreso(data, fotoDataUrl = null) {
+      const ref = doc(colRef("egresos"));
+      const batch = writeBatch(db);
+      batch.set(ref, { ...data, tieneComprobante: Boolean(fotoDataUrl), ...firma() });
+      if (fotoDataUrl) batch.set(docRef("comprobantes", ref.id), fotoDoc(fotoDataUrl));
+      await batch.commit();
+    },
+    async updateEgreso(id, data, fotoDataUrl = null) {
+      const batch = writeBatch(db);
+      batch.update(docRef("egresos", id), fotoDataUrl ? { ...data, tieneComprobante: true } : data);
+      if (fotoDataUrl) batch.set(docRef("comprobantes", id), fotoDoc(fotoDataUrl));
+      await batch.commit();
     },
     async deleteEgreso(id) {
-      await deleteDoc(docRef("egresos", id));
+      const batch = writeBatch(db);
+      batch.delete(docRef("egresos", id));
+      batch.delete(docRef("comprobantes", id));
+      await batch.commit();
+    },
+    async getComprobante(egresoId) {
+      const snap = await getDoc(docRef("comprobantes", egresoId));
+      return snap.exists() ? snap.data().imagen : null;
     },
   };
 }

@@ -319,3 +319,66 @@
 .u-gap-2 { gap: var(--space-2); }
 .u-gap-3 { gap: var(--space-3); }
 .u-mono { font-family: var(--font-mono); }
+
+/* ---------- Socios: "¿Quién pagó?" y comprobante (v12) ---------- */
+.field > .field-label { display: block; }
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-dim);
+  border-radius: 100px;
+  padding: 8px 14px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  min-height: 40px; /* área táctil cómoda */
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.receipt-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.receipt-preview {
+  max-width: 140px;
+  max-height: 180px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  object-fit: cover;
+  cursor: zoom-in;
+}
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.photo-viewer img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-sm);
+}
+.receipt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.receipt-tag svg { width: 13px; height: 13px; }
+.receipt-tag.ok { color: var(--success); }
+.receipt-tag.missing { color: var(--accent-2); }

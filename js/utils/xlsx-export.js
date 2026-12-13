@@ -12,6 +12,7 @@
 // ============================================================
 
 import { toDate, monthKey, monthLabel } from "./format.js";
+import { reportError } from "./errors.js";
 import { showToast } from "./toast.js";
 
 function snapshotOnce(subscribeFn) {
@@ -39,7 +40,7 @@ function snapshotOnce(subscribeFn) {
   });
 }
 
-function buildEgresosSheet(egresos) {
+function buildEgresosSheet(egresos, repo) {
   const rows = egresos.map((r) => ({
     Gasto: r.gasto || "",
     Categoría: r.categoria || "",
@@ -48,6 +49,9 @@ function buildEgresosSheet(egresos) {
     "Fecha de vencimiento": toDate(r.fechaVencimiento),
     "Forma de pago": r.formaPago || "",
     Estado: r.estado || "Pendiente",
+    "Quién pagó": repo.nombrePagador(r.pagadoPor) || "Sin indicar",
+    Comprobante: r.tieneComprobante ? "Sí" : "No",
+    "Capturado por": r.capturadoPorNombre || "",
     Notas: r.notas || "",
   }));
   return window.XLSX.utils.json_to_sheet(rows);
@@ -91,6 +95,31 @@ function buildBalanceSheet(ingresos, egresos) {
   return window.XLSX.utils.json_to_sheet(rows);
 }
 
+// Hoja "Por socio": un renglón por mes y por quien pagó. Es el
+// "registro real de cuánto gastó cada quien" para el cierre de mes.
+function buildSociosSheet(egresos, repo) {
+  const months = [...new Set(egresos.map((r) => monthKey(r.fechaVencimiento)))].filter(Boolean).sort();
+  const pagadores = [...repo.socios().map((s) => s.uid), "caja"];
+  const rows = [];
+  months.forEach((m) => {
+    const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === m);
+    pagadores.forEach((p) => {
+      const recs = egresosMes.filter((r) => r.pagadoPor === p);
+      if (!recs.length) return;
+      const sinComp = recs.filter((r) => !r.tieneComprobante);
+      rows.push({
+        Mes: capitalize(monthLabel(m)),
+        "Quién pagó": repo.nombrePagador(p),
+        "Total pagado": sum(recs),
+        Gastos: recs.length,
+        "Con comprobante": sum(recs) - sum(sinComp),
+        "Sin comprobante": sum(sinComp),
+      });
+    });
+  });
+  return window.XLSX.utils.json_to_sheet(rows.length ? rows : [{ Mes: "Sin gastos registrados" }]);
+}
+
 function sum(records) {
   return records.reduce((acc, r) => acc + (Number(r.monto) || 0), 0);
 }
@@ -113,13 +142,14 @@ export async function downloadBackup(repo) {
 
     const workbook = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(workbook, buildIngresosSheet(ingresos), "Ingresos");
-    window.XLSX.utils.book_append_sheet(workbook, buildEgresosSheet(egresos), "Gastos del Mes");
+    window.XLSX.utils.book_append_sheet(workbook, buildEgresosSheet(egresos, repo), "Gastos del Mes");
+    window.XLSX.utils.book_append_sheet(workbook, buildSociosSheet(egresos, repo), "Por socio");
     window.XLSX.utils.book_append_sheet(workbook, buildBalanceSheet(ingresos, egresos), "Balance");
 
     const today = new Date().toISOString().slice(0, 10);
     window.XLSX.writeFile(workbook, `Medicar - Respaldo - ${today}.xlsx`);
     showToast("Respaldo descargado", "success");
   } catch (err) {
-    showToast("No se pudo generar el respaldo. Intenta de nuevo.", "error");
+    reportError(err, "respaldo.excel", "No se pudo generar el respaldo. Intenta de nuevo.");
   }
 }

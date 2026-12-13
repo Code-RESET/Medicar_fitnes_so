@@ -131,7 +131,7 @@ routing, sin tocar el resto de los módulos.
 - Confirmar que "Agregar a pantalla de inicio" funciona en Android e iOS
   (ícono, nombre y que abra en modo standalone sin la barra del navegador).
 - Correr las pruebas de reglas en el emulador (`cd tests && npm install && npm test`,
-  20 pruebas) y además probar en el Simulador de Firebase: una cuenta que NO esté
+  29 pruebas) y además probar en el Simulador de Firebase: una cuenta que NO esté
   en `miembros` debe recibir "denegado" al leer o escribir.
 - Revisar que `CACHE_VERSION` esté al día si se tocó algo del shell base.
 
@@ -144,6 +144,15 @@ routing, sin tocar el resto de los módulos.
 3. Sirve la carpeta (`python3 -m http.server 8080`) y abre
    `http://localhost:8080/?emulador=1` en modo celular de las herramientas de
    desarrollador (la app solo abre en celular).
+
+## Quién pagó y comprobantes (v12)
+
+- Cada egreso guarda `pagadoPor` (`"caja"` o el UID del socio que lo pagó de su bolsa)
+  y `tieneComprobante`.
+- La foto del ticket se comprime en el teléfono (≈100-500 KB, JPEG) y se guarda en
+  `negocios/{id}/comprobantes/{egresoId}`, en el mismo batch que el egreso. No se usa
+  Firebase Storage porque exige plan de pago (Blaze); así el proyecto sigue gratis.
+- Inicio muestra "¿Quién puso dinero este mes?" y el Excel trae la hoja "Por socio".
 
 ## Aviso de errores silenciosos
 

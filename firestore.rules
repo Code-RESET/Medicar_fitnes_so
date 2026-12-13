@@ -5,6 +5,8 @@
 //   negocios/{negocioId}                { nombre, miembros: [uid1, uid2, uid3], nombres: {uid: "Ana"} }
 //   negocios/{negocioId}/ingresos/{id}  { ...igual que v1..., capturadoPor, capturadoPorNombre, creadoEn }
 //   negocios/{negocioId}/egresos/{id}   { ...igual que v1..., capturadoPor, capturadoPorNombre, creadoEn }
+//     egresos además: pagadoPor ("caja" o uid de un socio), tieneComprobante (bool)
+//   negocios/{negocioId}/comprobantes/{egresoId}  { imagen: dataURL JPEG, subidoPor, subidoEn }
 //   negocios/{negocioId}/errores/{id}   reportes del aviso de errores silenciosos
 //
 // Regla de oro: solo quien está en `miembros` del negocio puede leer o
@@ -47,6 +49,20 @@ service cloud.firestore {
       return request.resource.data.monto is number && request.resource.data.monto > 0;
     }
 
+    // "¿Quién pagó?": la caja del negocio o alguien de la lista de socios
+    // (no se puede inventar un pagador que no sea socio).
+    function pagadorValido(negocioId) {
+      return request.resource.data.pagadoPor == 'caja' ||
+        request.resource.data.pagadoPor in get(/databases/$(database)/documents/negocios/$(negocioId)).data.miembros;
+    }
+
+    // Si el gasto dice "con comprobante", la foto TIENE que existir al
+    // terminar la escritura (existsAfter ve el resultado del batch).
+    function comprobanteCoherente(negocioId, egresoId) {
+      return request.resource.data.tieneComprobante == false ||
+        existsAfter(/databases/$(database)/documents/negocios/$(negocioId)/comprobantes/$(egresoId));
+    }
+
     match /negocios/{negocioId} {
       // `resource.data.miembros` en vez de esMiembro(): ahorra una
       // lectura y permite la consulta "array-contains mi uid".
@@ -62,9 +78,24 @@ service cloud.firestore {
 
       match /egresos/{egresoId} {
         allow read: if esMiembro(negocioId);
-        allow create: if esMiembro(negocioId) && firmaValida() && montoValido();
-        allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido();
+        allow create: if esMiembro(negocioId) && firmaValida() && montoValido() &&
+          pagadorValido(negocioId) && request.resource.data.tieneComprobante is bool &&
+          comprobanteCoherente(negocioId, egresoId);
+        allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido() &&
+          pagadorValido(negocioId) && request.resource.data.tieneComprobante is bool &&
+          comprobanteCoherente(negocioId, egresoId);
         allow delete: if esMiembro(negocioId);
+      }
+
+      // Foto del ticket/factura de un egreso (mismo id que el egreso).
+      match /comprobantes/{egresoId} {
+        allow read, delete: if esMiembro(negocioId);
+        allow create, update: if esMiembro(negocioId) &&
+          request.resource.data.keys().hasOnly(['imagen', 'subidoPor', 'subidoEn']) &&
+          request.resource.data.subidoPor == request.auth.uid &&
+          request.resource.data.imagen is string &&
+          request.resource.data.imagen.size() <= 900000 &&
+          request.resource.data.imagen.matches('^data:image/jpeg;base64,.*');
       }
 
       match /errores/{errorId} {
