@@ -159,3 +159,5 @@
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+#login-retry { margin-top: 10px; }
