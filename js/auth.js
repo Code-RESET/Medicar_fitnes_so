@@ -11,7 +11,8 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initRouter, stopRouter } from "./router.js";
-import { cargarPerfil } from "./data/socios.js";
+import { cargarPerfil, limpiarCacheSocios } from "./data/socios.js";
+import { limpiarCacheCatalogos } from "./data/catalogos.js";
 import { reportarError, enviarPendientes } from "./utils/errores.js";
 
 const loginScreen = document.getElementById("login-screen");
@@ -62,6 +63,8 @@ logoutBtn.addEventListener("click", async () => {
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     stopRouter();
+    limpiarCacheSocios();
+    limpiarCacheCatalogos();
     appShell.hidden = true;
     loginScreen.hidden = false;
     return;
@@ -75,7 +78,11 @@ onAuthStateChanged(auth, async (user) => {
   try {
     perfil = await cargarPerfil(user.uid);
   } catch (err) {
+    // Falla de red o del servidor: NO decir "no estás dado de alta" (sería falso).
     reportarError(err, "auth.cargarPerfil", "No se pudo leer tu perfil de socio.");
+    await signOut(auth).catch((e) => reportarError(e, "auth.signOut"));
+    showError("No se pudo verificar tu cuenta. Revisa tu conexión e intenta de nuevo.");
+    return;
   }
 
   if (!perfil || perfil.activo !== true) {

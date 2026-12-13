@@ -59,7 +59,7 @@ Requiere Node 20+ y Java 21+ (solo para el emulador).
 ```bash
 cd tests
 npm install
-npm test            # corre las 32 pruebas de reglas en el emulador
+npm test            # corre las 37 pruebas de reglas en el emulador
 npm run emulador    # deja corriendo Auth + Firestore locales
 ```
 
@@ -83,5 +83,6 @@ En otra terminal, desde la raíz: `python3 -m http.server 8080` y abre `http://l
 
 ## Historial
 
+- **0.2.1**: sin red ya no hay fallas silenciosas (lecturas desde servidor con tiempo límite, aviso al guardar sin conexión, bloqueo de cerrar con cambios pendientes), cola de reportes de error, doble clic en Catálogos/Anular, editar gasto de socio inactivo ya no lo reasigna, reglas más estrictas (+5 pruebas), mejoras táctiles en móvil.
 - **0.2.0**: reglas de Firestore + pruebas, aviso de errores silenciosos, módulos Gastos, Mis gastos, Inicio y Catálogos, bitácora, modo emulador.
 - **0.1.0**: boilerplate Code-Reset.

@@ -18,9 +18,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const pendientes = [];
+const MAX_PENDIENTES = 50; // evita crecer sin límite si un error se repite en bucle
 let enviando = false; // evita un ciclo infinito si falla el propio reporte
 
-function mostrarAviso(texto) {
+export function mostrarAviso(texto) {
   let barra = document.getElementById("aviso-error");
   if (!barra) {
     barra = document.createElement("div");
@@ -35,16 +36,23 @@ function mostrarAviso(texto) {
   barra._t = setTimeout(() => { barra.hidden = true; }, 8000);
 }
 
+// Envía los reportes de uno en uno. Si llega un error mientras otro se está
+// enviando (pasa siempre que no hay red), se ENCOLA; antes se descartaba.
 async function enviar(registro) {
+  if (registro && pendientes.length < MAX_PENDIENTES) pendientes.push(registro);
   const user = auth.currentUser;
-  if (!user) { pendientes.push(registro); return; }
-  if (enviando) return;
+  if (!user || enviando) return;
   enviando = true;
   try {
-    await addDoc(collection(db, "errores"), { ...registro, uid: user.uid, fecha: serverTimestamp() });
+    while (pendientes.length && auth.currentUser) {
+      const r = pendientes[0];
+      await addDoc(collection(db, "errores"), { ...r, uid: auth.currentUser.uid, fecha: serverTimestamp() });
+      pendientes.shift();
+    }
   } catch (e) {
     // Último recurso: si ni el reporte se puede guardar, al menos consola.
-    console.error("No se pudo guardar el error en Firestore:", e, registro);
+    // Se queda en la cola y se reintenta en el siguiente error o al volver la red.
+    console.error("No se pudo guardar el error en Firestore:", e);
   } finally {
     enviando = false;
   }
@@ -72,8 +80,10 @@ export function reportarError(err, origen, mensajeUsuario) {
 
 // Se llama al iniciar sesión para mandar lo que quedó en cola.
 export function enviarPendientes() {
-  while (pendientes.length) enviar(pendientes.shift());
+  enviar();
 }
+
+window.addEventListener("online", () => enviar());
 
 window.addEventListener("error", (e) => {
   reportarError(e.error || e.message, "window.onerror");

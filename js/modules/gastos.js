@@ -15,24 +15,35 @@
 import { esc } from "../utils/html.js";
 import { pesosACentavos, formatoMXN, sumar } from "../utils/dinero.js";
 import { hoyISO, mesActual, rangoMes, nombreMes } from "../utils/fechas.js";
-import { reportarError } from "../utils/errores.js";
+import { reportarError, mostrarAviso } from "../utils/errores.js";
+import { esperarEscritura } from "../utils/red.js";
 import { listarSocios, iniciales } from "../data/socios.js";
 import { listar, crear, mapaNombres } from "../data/catalogos.js";
 import {
   listarGastosRango, listarItems, crearGasto, actualizarGasto, anularGasto,
-  FORMAS_PAGO, ESTADOS, PAGADO_POR,
+  FORMAS_PAGO, ESTADOS, PAGADO_POR, MONTO_MAX_CENTAVOS,
 } from "../data/gastos.js";
 
 // Estado del módulo mientras está en pantalla.
 const st = {
+  uid: null, // si entra otro usuario, filtros y mes se reinician
   mes: mesActual(),
   filtros: { socio: "", categoria: "", proveedor: "", estado: "", anulados: false },
   gastos: [],
 };
 
 export async function renderGastos(container, sesion) {
+  if (st.uid !== sesion.user.uid) {
+    st.uid = sesion.user.uid;
+    st.mes = mesActual();
+    st.filtros = { socio: "", categoria: "", proveedor: "", estado: "", anulados: false };
+    st.gastos = [];
+  }
+  // refrescar: así un socio ve la categoría nueva sin recargar la página.
   const [socios, categorias, proveedores] = await Promise.all([
-    listarSocios(), listar("categorias"), listar("proveedores"),
+    listarSocios({ refrescar: true }),
+    listar("categorias", { refrescar: true }),
+    listar("proveedores", { refrescar: true }),
   ]);
   const ctx = { container, sesion, socios, categorias, proveedores };
 
@@ -194,8 +205,8 @@ function abrirFormulario(ctx, gasto = null) {
         <summary>Más datos (opcional)</summary>
         <div class="grid-2">
           ${esAdmin ? `<label class="field"><span>Socio que gastó</span>
-            <select id="g-socio">${socios.filter((s) => s.activo).map((s) =>
-              `<option value="${esc(s.id)}" ${s.id === g.socioId ? "selected" : ""}>${esc(s.nombre)}</option>`).join("")}</select></label>` : ""}
+            <select id="g-socio">${socios.filter((s) => s.activo || s.id === g.socioId).map((s) =>
+              `<option value="${esc(s.id)}" ${s.id === g.socioId ? "selected" : ""}>${esc(s.nombre)}${s.activo ? "" : " (inactivo)"}</option>`).join("")}</select></label>` : ""}
           <label class="field"><span>Proveedor</span>
             <select id="g-proveedor"><option value="">Sin proveedor</option>${opts(proveedores, g.proveedorId)}
               <option value="__nuevo">+ Agregar proveedor…</option></select></label>
@@ -267,26 +278,48 @@ function abrirFormulario(ctx, gasto = null) {
     const fechaGasto = $("#g-fecha").value;
     const problemas = [];
     if (!monto) problemas.push("monto válido (ej. 250.50)");
+    else if (monto > MONTO_MAX_CENTAVOS) problemas.push(`un monto menor a ${formatoMXN(MONTO_MAX_CENTAVOS)}`);
     if (!concepto) problemas.push("concepto");
     if (!categoriaId) problemas.push("categoría");
     if (!fechaGasto) problemas.push("fecha");
     const { items, invalidos } = editando ? { items: [], invalidos: 0 } : leerItems(slot);
     if (invalidos) problemas.push("artículos completos (descripción, cantidad y precio)");
+    const vence = $("#g-vence").value;
+    if (vence && fechaGasto && vence < fechaGasto) problemas.push("fecha de vencimiento igual o posterior a la del gasto");
     if (problemas.length) {
       err.textContent = `Falta: ${problemas.join(", ")}.`;
       err.hidden = false;
       return;
+    }
+    if (items.length) {
+      const sumaItems = items.reduce((acc, it) => acc + Math.round(it.cantidad * it.precioUnitarioCentavos), 0);
+      if (sumaItems !== monto && !confirm(`La suma de artículos (${formatoMXN(sumaItems)}) no coincide con el monto (${formatoMXN(monto)}). ¿Guardar así?`)) return;
     }
 
     const btn = $("#g-guardar");
     btn.disabled = true;
     btn.textContent = "Guardando…";
     try {
+      const lento = () => {
+        btn.textContent = "Sin conexión… reintentando";
+        // Mensaje fijo en el formulario (el aviso flotante se oculta a los 8 s).
+        err.textContent = "Sin conexión: el gasto AÚN NO se guarda. No cierres la app; se enviará solo al volver la señal.";
+        err.hidden = false;
+        mostrarAviso("Sin conexión: el gasto AÚN NO se guarda. No cierres la app.");
+      };
       let proveedorId = $("#g-proveedor").value;
       if (proveedorId === "__nuevo") {
         const nombre = $("#g-prov-nuevo").value.trim();
-        proveedorId = nombre ? await crear("proveedores", nombre) : "";
-        ctx.proveedores = await listar("proveedores", { refrescar: true });
+        proveedorId = nombre ? await esperarEscritura(() => crear("proveedores", nombre), lento) : "";
+        if (proveedorId) {
+          // Si el gasto falla después, al reintentar se reutiliza este proveedor
+          // en lugar de crearlo otra vez.
+          const sel = $("#g-proveedor");
+          sel.insertAdjacentHTML("afterbegin", `<option value="${esc(proveedorId)}">${esc(nombre)}</option>`);
+          sel.value = proveedorId;
+          $("#g-prov-nuevo-wrap").hidden = true;
+          ctx.proveedores = [...ctx.proveedores, { id: proveedorId, nombre, activo: true }];
+        }
       }
       const datos = {
         socioId: esAdmin ? $("#g-socio").value : (editando ? g.socioId : sesion.user.uid),
@@ -304,9 +337,9 @@ function abrirFormulario(ctx, gasto = null) {
       else if (editando && g.proveedorId) datos.proveedorId = ""; // quitar proveedor
 
       if (editando) {
-        await actualizarGasto(g, datos, sesion.user.uid);
+        await esperarEscritura(() => actualizarGasto(g, datos, sesion.user.uid), lento);
       } else {
-        await crearGasto(datos, items, sesion.user.uid);
+        await esperarEscritura(() => crearGasto(datos, items, sesion.user.uid), lento);
         st.mes = fechaGasto.slice(0, 7); // brincar al mes del gasto recién creado
         container.querySelector("#f-mes").value = st.mes;
       }
@@ -317,7 +350,9 @@ function abrirFormulario(ctx, gasto = null) {
       btn.textContent = editando ? "Guardar cambios" : "Guardar gasto";
       err.textContent = e2?.code === "permission-denied"
         ? "No tienes permiso para guardar este gasto."
-        : "No se pudo guardar. Revisa tu conexión e intenta de nuevo.";
+        : e2?.code === "sin-conexion"
+          ? "Sin conexión. Conéctate a internet e intenta de nuevo."
+          : "No se pudo guardar. Revisa tu conexión e intenta de nuevo.";
       err.hidden = false;
       reportarError(e2, editando ? "gastos.editar" : "gastos.crear", "El gasto NO se guardó.");
     }
@@ -397,13 +432,22 @@ async function abrirDetalle(ctx, g) {
     // en todos los navegadores; se puede cambiar por un modal propio después.
     const motivo = prompt("Motivo de la anulación (obligatorio):");
     if (!motivo || !motivo.trim()) return;
+    const bAnular = slot.querySelector("#d-anular");
+    const bEditar = slot.querySelector("#d-editar");
+    bAnular.disabled = true; bEditar.disabled = true; // evita anular dos veces
+    bAnular.textContent = "Anulando…";
     try {
-      await anularGasto(g, motivo.trim(), sesion.user.uid);
+      await esperarEscritura(() => anularGasto(g, motivo.trim(), sesion.user.uid), () => {
+        bAnular.textContent = "Sin conexión… reintentando";
+        mostrarAviso("Sin conexión: la anulación AÚN NO se guarda. No cierres la app.");
+      });
       slot.innerHTML = `<p class="nota ok">✓ Gasto anulado.</p>`;
       await cargar(ctx);
     } catch (err) {
+      bAnular.disabled = false; bEditar.disabled = false;
+      bAnular.textContent = "Anular";
       const e = slot.querySelector("#d-error");
-      e.textContent = "No se pudo anular.";
+      e.textContent = err?.code === "sin-conexion" ? "Sin conexión. Intenta de nuevo con señal." : "No se pudo anular.";
       e.hidden = false;
       reportarError(err, "gastos.anular", "El gasto NO se anuló.");
     }

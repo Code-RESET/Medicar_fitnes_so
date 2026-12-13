@@ -13,11 +13,13 @@
 
 import { db } from "../firebase-config.js";
 import {
-  collection, doc, query, where, orderBy, getDocs, writeBatch, serverTimestamp,
+  collection, doc, query, where, orderBy, getDocsFromServer, writeBatch, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { conTiempo } from "../utils/red.js";
 
 export const FORMAS_PAGO = ["Efectivo", "Transferencia", "Tarjeta", "Domiciliado"];
 export const ESTADOS = ["Pagado", "Pendiente"];
+export const MONTO_MAX_CENTAVOS = 100000000; // $1,000,000.00 (mismo tope que firestore.rules)
 export const PAGADO_POR = { caja_comun: "Caja del consultorio", socio: "Bolsa propia del socio" };
 
 export async function listarGastosRango(inicio, fin) {
@@ -27,12 +29,12 @@ export async function listarGastosRango(inicio, fin) {
     where("fechaGasto", "<", fin),
     orderBy("fechaGasto", "desc"),
   );
-  const snap = await getDocs(q);
+  const snap = await conTiempo(getDocsFromServer(q));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function listarItems(gastoId) {
-  const snap = await getDocs(collection(db, "gastos", gastoId, "items"));
+  const snap = await conTiempo(getDocsFromServer(collection(db, "gastos", gastoId, "items")));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 

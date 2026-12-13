@@ -6,7 +6,10 @@
 // ============================================================
 
 import { esc } from "../utils/html.js";
-import { reportarError } from "../utils/errores.js";
+import { reportarError, mostrarAviso } from "../utils/errores.js";
+import { esperarEscritura } from "../utils/red.js";
+
+const avisoLento = () => mostrarAviso("Sin conexión: el cambio AÚN NO se guarda. No cierres la app.");
 import { listar, crear, cambiarActivo, CATEGORIAS_SUGERIDAS } from "../data/catalogos.js";
 
 export async function renderCatalogos(container, sesion) {
@@ -50,28 +53,40 @@ async function pintar(slot, coleccion, titulo) {
     e.preventDefault();
     const nombre = e.target.querySelector("input").value.trim();
     if (!nombre) return;
-    try {
-      await crear(coleccion, nombre);
-      await pintar(slot, coleccion, titulo);
-    } catch (err) {
-      reportarError(err, `catalogos.crear.${coleccion}`, `No se pudo agregar a ${titulo}.`);
+    if (lista.some((x) => x.nombre.trim().toLowerCase() === nombre.toLowerCase())) {
+      reportarError(new Error(`Duplicado: ${nombre}`), `catalogos.duplicado.${coleccion}`, `"${nombre}" ya existe en ${titulo}.`);
+      return;
     }
+    const boton = e.target.querySelector("button");
+    boton.disabled = true; // evita doble clic = registro duplicado
+    try {
+      await esperarEscritura(() => crear(coleccion, nombre), avisoLento);
+    } catch (err) {
+      boton.disabled = false;
+      reportarError(err, `catalogos.crear.${coleccion}`, `No se pudo agregar a ${titulo}.`);
+      return;
+    }
+    await pintar(slot, coleccion, titulo).catch((e2) => reportarError(e2, "catalogos.repintar"));
   });
 
-  slot.querySelector("[data-sugeridas]")?.addEventListener("click", async () => {
+  slot.querySelector("[data-sugeridas]")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
     try {
-      for (const n of faltantes) await crear(coleccion, n);
+      for (const n of faltantes) await esperarEscritura(() => crear(coleccion, n), avisoLento);
       await pintar(slot, coleccion, titulo);
     } catch (err) {
       reportarError(err, "catalogos.sugeridas", "No se pudieron cargar todas las categorías.");
+      await pintar(slot, coleccion, titulo).catch((e2) => reportarError(e2, "catalogos.repintar"));
     }
   });
 
   slot.querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
     try {
-      await cambiarActivo(coleccion, b.dataset.id, b.dataset.activo !== "true");
+      await esperarEscritura(() => cambiarActivo(coleccion, b.dataset.id, b.dataset.activo !== "true"), avisoLento);
       await pintar(slot, coleccion, titulo);
     } catch (err) {
+      b.disabled = false;
       reportarError(err, `catalogos.activo.${coleccion}`);
     }
   }));

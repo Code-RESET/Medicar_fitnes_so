@@ -55,6 +55,8 @@ export async function renderMisGastos(container, sesion) {
       const porProv = totalPor(delMes.filter((g) => g.proveedorId), "proveedorId").slice(0, 5);
       const porConcepto = totalPor(delMes, (g) => g.concepto.trim().toLowerCase()).slice(0, 5);
       const max = (l) => l[0]?.total || 0;
+      // Se agrupa sin importar mayúsculas, pero se muestra como lo escribió el socio.
+      const etiquetaConcepto = (clave) => delMes.find((g) => g.concepto.trim().toLowerCase() === clave)?.concepto.trim() || clave;
 
       cuerpo.innerHTML = `
         <div class="tarjetas">
@@ -68,7 +70,7 @@ export async function renderMisGastos(container, sesion) {
           ${porCat.map((c) => barra(esc(nomCat[c.clave] || "Sin categoría"), c.total, max(porCat), color, formatoMXN(c.total))).join("")}
         </section>
         <section class="card"><h3>Qué compra más (conceptos)</h3>
-          ${porConcepto.map((c) => barra(esc(c.clave), c.total, max(porConcepto), color, `${formatoMXN(c.total)} · ${c.n}×`)).join("")}
+          ${porConcepto.map((c) => barra(esc(etiquetaConcepto(c.clave)), c.total, max(porConcepto), color, `${formatoMXN(c.total)} · ${c.n}×`)).join("")}
         </section>
         ${porProv.length ? `<section class="card"><h3>A quién le compra (proveedores)</h3>
           ${porProv.map((p) => barra(esc(nomProv[p.clave] || "—"), p.total, max(porProv), color, formatoMXN(p.total))).join("")}

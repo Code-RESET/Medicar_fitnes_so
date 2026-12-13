@@ -6,8 +6,9 @@
 
 import { db } from "../firebase-config.js";
 import {
-  collection, getDocs, addDoc, doc, updateDoc, serverTimestamp,
+  collection, getDocsFromServer, addDoc, doc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { conTiempo } from "../utils/red.js";
 
 export const CATEGORIAS_SUGERIDAS = [
   "Renta", "Servicios", "Sueldos", "Insumos médicos", "Equipo",
@@ -16,9 +17,13 @@ export const CATEGORIAS_SUGERIDAS = [
 
 const cache = {};
 
+export function limpiarCacheCatalogos() {
+  for (const k of Object.keys(cache)) delete cache[k];
+}
+
 export async function listar(coleccion, { refrescar = false } = {}) {
   if (cache[coleccion] && !refrescar) return cache[coleccion];
-  const snap = await getDocs(collection(db, coleccion));
+  const snap = await conTiempo(getDocsFromServer(collection(db, coleccion)));
   cache[coleccion] = snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));

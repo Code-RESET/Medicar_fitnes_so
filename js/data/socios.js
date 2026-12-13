@@ -7,27 +7,35 @@
 
 import { db } from "../firebase-config.js";
 import {
-  doc, getDoc, collection, getDocs,
+  doc, getDocFromServer, collection, getDocsFromServer,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { conTiempo } from "../utils/red.js";
 
 // Color fijo por socio (requisito: mismo color en todas las gráficas).
 // Si el admin guarda `color` en el socio, se usa ese.
 const PALETA = ["#9ACD32", "#4FC3F7", "#FFB74D", "#BA68C8", "#F06292"];
 
+const COLOR_OK = /^#[0-9a-fA-F]{6}$/;
+
 let cache = null;
 
+// Se llama al cerrar sesión: otro usuario no debe ver datos en caché del anterior.
+export function limpiarCacheSocios() { cache = null; }
+
 export async function cargarPerfil(uid) {
-  const snap = await getDoc(doc(db, "socios", uid));
+  const snap = await conTiempo(getDocFromServer(doc(db, "socios", uid)));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
 export async function listarSocios({ refrescar = false } = {}) {
   if (cache && !refrescar) return cache;
-  const snap = await getDocs(collection(db, "socios"));
+  const snap = await conTiempo(getDocsFromServer(collection(db, "socios")));
   cache = snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre))
-    .map((s, i) => ({ ...s, color: s.color || PALETA[i % PALETA.length] }));
+    // Solo se acepta un color "#RRGGBB": el color va dentro de style="" y
+    // un texto raro ahí podría romper el HTML.
+    .map((s, i) => ({ ...s, color: COLOR_OK.test(s.color || "") ? s.color : PALETA[i % PALETA.length] }));
   return cache;
 }
 

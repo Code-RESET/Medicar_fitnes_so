@@ -212,8 +212,9 @@ html, body {
 .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: var(--gap); }
 .card h3 { margin: 0 0 12px; font-size: 0.95rem; }
 
-.grid-2 { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
-@media (min-width: 640px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+.grid-2 > * { min-width: 0; }
+@media (min-width: 640px) { .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 
 .field select, .field textarea {
   width: 100%; padding: 10px 12px; background: #000; border: 1px solid var(--border);
@@ -294,3 +295,27 @@ summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; margin-bott
    lo anulaba y el login seguía visible debajo de la app). */
 [hidden] { display: none !important; }
 @media (max-width: 480px) { .header-user { display: none; } }
+
+/* ---------- v0.2.1: tamaños táctiles y scroll (hallazgos de pruebas en móvil) ---------- */
+/* Mínimo 44px de alto para todo lo que se toca con el dedo (guía Apple/Google). */
+.app-nav a, .btn-ghost, .btn-primary, summary { min-height: 44px; }
+.app-nav a { display: inline-flex; align-items: center; }
+.btn-ghost { display: inline-flex; align-items: center; justify-content: center; }
+summary { display: flex; align-items: center; }
+.check { min-height: 44px; cursor: pointer; }
+.check input { width: 22px; height: 22px; }
+button:disabled { opacity: 0.55; cursor: progress; }
+/* El header es sticky: sin esto, scrollIntoView deja el título debajo de él. */
+#form-slot { scroll-margin-top: 80px; }
+/* Menú con scroll horizontal: que se note que hay más opciones. */
+/* iOS Safari hace zoom automático al tocar un campo con letra < 16px.
+   Antes se evitaba con maximum-scale=1, pero eso también impedía hacer zoom
+   con los dedos (accesibilidad). Con 16px se evita sin bloquear el zoom. */
+@media (max-width: 900px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+@media (max-width: 600px) {
+  .app-nav { gap: 4px; mask-image: linear-gradient(to right, #000 85%, transparent); -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); }
+  .item-fila { grid-template-columns: 72px 1fr 44px; }
+  .item-fila .i-desc { grid-column: 1 / -1; }
+}

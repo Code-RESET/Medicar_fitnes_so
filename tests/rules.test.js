@@ -12,7 +12,7 @@ import {
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
 import {
-  doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, collection, writeBatch,
+  doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, collection, writeBatch, serverTimestamp, Timestamp,
 } from "firebase/firestore";
 
 let env;
@@ -187,8 +187,8 @@ test("socio crea proveedor pero no lo edita", async () => {
 
 // ---------- Bitácora y errores ----------
 test("bitácora: socio escribe a su nombre, no la lee; admin sí la lee", async () => {
-  await assertSucceeds(setDoc(doc(db("ana"), "bitacora/b1"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana" }));
-  await assertFails(setDoc(doc(db("ana"), "bitacora/b2"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "efren" }));
+  await assertSucceeds(setDoc(doc(db("ana"), "bitacora/b1"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: serverTimestamp() }));
+  await assertFails(setDoc(doc(db("ana"), "bitacora/b2"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "efren", fecha: serverTimestamp() }));
   await assertFails(getDoc(doc(db("ana"), "bitacora/b1")));
   await assertSucceeds(getDoc(doc(db("efren"), "bitacora/b1")));
   await assertFails(updateDoc(doc(db("efren"), "bitacora/b1"), { accion: "anular" }));
@@ -205,4 +205,38 @@ test("errores: cualquier usuario con sesión reporta, solo admin lee", async () 
 test("ingresos y liquidaciones siguen cerradas", async () => {
   await assertFails(setDoc(doc(db("efren"), "ingresos/i1"), { montoCentavos: 100 }));
   await assertFails(setDoc(doc(db("efren"), "liquidaciones/l1"), { montoCentavos: 100 }));
+});
+
+// ---------- v0.2.1: endurecimiento ----------
+const fechaFalsa = Timestamp.fromDate(new Date("2020-01-01"));
+
+test("bitácora: fecha inventada o sin fecha se rechaza", async () => {
+  await assertFails(setDoc(doc(db("ana"), "bitacora/b3"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana", fecha: fechaFalsa }));
+  await assertFails(setDoc(doc(db("ana"), "bitacora/b4"), { accion: "crear", coleccion: "gastos", docId: "g-ana", socioId: "ana" }));
+  await assertFails(setDoc(doc(db("ana"), "bitacora/b5"), { accion: "crear", coleccion: "socios", docId: "ana", socioId: "ana", fecha: serverTimestamp() }));
+});
+
+test("gasto: createdAt/updatedAt deben ser hora del servidor", async () => {
+  await assertSucceeds(addDoc(collection(db("ana"), "gastos"), gasto("ana", { createdAt: serverTimestamp(), updatedAt: serverTimestamp() })));
+  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { createdAt: fechaFalsa })));
+  await assertFails(updateDoc(doc(db("ana"), "gastos/g-ana"), { concepto: "X", updatedBy: "ana", updatedAt: fechaFalsa }));
+  await assertSucceeds(updateDoc(doc(db("ana"), "gastos/g-ana"), { concepto: "X", updatedBy: "ana", updatedAt: serverTimestamp() }));
+});
+
+test("gasto: textos opcionales con tope de tamaño", async () => {
+  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { motivoAnulacion: "x".repeat(301) })));
+  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { proveedorId: 123 })));
+  await assertFails(addDoc(collection(db("ana"), "gastos"), gasto("ana", { itemsCount: 1.5 })));
+  await assertSucceeds(addDoc(collection(db("ana"), "gastos"), gasto("ana", { proveedorId: "p1", itemsCount: 2 })));
+});
+
+test("socio: color solo como #RRGGBB", async () => {
+  await assertSucceeds(setDoc(doc(db("efren"), "socios/carlos"), { nombre: "Carlos", rol: "socio", activo: true, color: "#4FC3F7" }));
+  await assertFails(setDoc(doc(db("efren"), "socios/dani"), { nombre: "Dani", rol: "socio", activo: true, color: "red;background:url(x)" }));
+});
+
+test("errores: campos con tope y fecha del servidor", async () => {
+  await assertSucceeds(setDoc(doc(db("ana"), "errores/e3"), { uid: "ana", mensaje: "x", url: "http://a", fecha: serverTimestamp() }));
+  await assertFails(setDoc(doc(db("ana"), "errores/e4"), { uid: "ana", mensaje: "x", userAgent: "x".repeat(301) }));
+  await assertFails(setDoc(doc(db("ana"), "errores/e5"), { uid: "ana", mensaje: "x", fecha: fechaFalsa }));
 });
