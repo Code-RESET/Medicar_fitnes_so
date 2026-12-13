@@ -41,6 +41,32 @@ initThemeToggle();
 // ---------- Versión visible ----------
 document.getElementById("app-version-header").textContent = `v${APP_VERSION}`;
 document.getElementById("app-version-sidebar").textContent = `v${APP_VERSION}`;
+document.getElementById("app-version-drawer").textContent = `v${APP_VERSION}`;
+
+// ---------- Menú hamburguesa ----------
+// Analogía: es la guantera. El encabezado queda limpio (logo + un botón)
+// y las opciones que se usan poco (tema, actualizar, salir) viven aquí.
+const drawer = document.getElementById("app-drawer");
+const drawerBackdrop = document.getElementById("drawer-backdrop");
+const menuBtn = document.getElementById("menu-btn");
+
+function setDrawer(open) {
+  drawer.classList.toggle("open", open);
+  drawer.setAttribute("aria-hidden", String(!open));
+  drawerBackdrop.hidden = !open;
+  menuBtn.setAttribute("aria-expanded", String(open));
+  if (open) document.getElementById("drawer-close").focus();
+}
+menuBtn.addEventListener("click", () => setDrawer(true));
+document.getElementById("drawer-close").addEventListener("click", () => setDrawer(false));
+drawerBackdrop.addEventListener("click", () => setDrawer(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && drawer.classList.contains("open")) setDrawer(false);
+});
+// Al elegir una sección del menú, se cierra solo.
+document.getElementById("drawer-nav").addEventListener("click", (e) => {
+  if (e.target.closest("a")) setDrawer(false);
+});
 
 const screens = {
   landing: document.getElementById("landing-screen"),
@@ -137,6 +163,7 @@ async function handleLogout() {
 }
 document.getElementById("logout-btn-sidebar")?.addEventListener("click", handleLogout);
 document.getElementById("logout-btn-header")?.addEventListener("click", handleLogout);
+document.getElementById("logout-btn-drawer")?.addEventListener("click", () => { setDrawer(false); handleLogout(); });
 
 // ---------- Respaldo en Excel ----------
 function handleBackup() {
@@ -168,6 +195,7 @@ async function checkForUpdate() {
 }
 document.getElementById("update-btn-sidebar")?.addEventListener("click", checkForUpdate);
 document.getElementById("update-btn-header")?.addEventListener("click", checkForUpdate);
+document.getElementById("update-btn-drawer")?.addEventListener("click", checkForUpdate);
 
 // ---------- Identidad del usuario en el sidebar ----------
 function paintUser(user, name) {
@@ -176,6 +204,9 @@ function paintUser(user, name) {
   document.getElementById("user-email-sidebar").textContent = label;
   document.getElementById("user-email-sidebar").title = email;
   document.getElementById("user-avatar").textContent = label.charAt(0).toUpperCase() || "?";
+  document.getElementById("drawer-avatar").textContent = label.charAt(0).toUpperCase() || "?";
+  document.getElementById("drawer-name").textContent = label;
+  document.getElementById("drawer-email").textContent = email;
 }
 
 // ---------- Sesión compartida (3 socios, mismos datos) ----------
@@ -228,6 +259,7 @@ if (!isBlockedByDevice()) {
           startSharedSession(user);
         } else {
           stopRouter();
+          setDrawer(false);
           appState.user = null;
           appState.repo = null;
           setErrorSink(null);

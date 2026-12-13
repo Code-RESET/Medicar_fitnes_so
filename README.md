@@ -154,6 +154,13 @@ routing, sin tocar el resto de los módulos.
   Firebase Storage porque exige plan de pago (Blaze); así el proyecto sigue gratis.
 - Inicio muestra "¿Quién puso dinero este mes?" y el Excel trae la hoja "Por socio".
 
+## Menú y reportes (v13)
+
+- Encabezado en celular: logo + botón de menú hamburguesa (☰). El menú trae las
+  secciones, buscar actualización, tema y cerrar sesión.
+- Pestaña **Reportes** (`js/modules/reportes.js`): Excel del mes (Resumen, Ingresos,
+  Gastos, Por socio), Excel de gastos de un socio o de la caja, y respaldo completo.
+
 ## Aviso de errores silenciosos
 
 `js/utils/errors.js` atrapa errores globales y fallas al guardar/leer, los muestra

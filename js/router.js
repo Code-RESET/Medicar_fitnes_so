@@ -11,6 +11,7 @@
 import { renderDashboard } from "./modules/dashboard.js";
 import { renderIngresos } from "./modules/ingresos.js";
 import { renderEgresos } from "./modules/egresos.js";
+import { renderReportes } from "./modules/reportes.js";
 import { icon } from "./utils/icons.js";
 
 // path   -> texto después del # en la URL
@@ -21,11 +22,13 @@ const MODULES = [
   { path: "dashboard", label: "Inicio", icon: "dashboard", render: renderDashboard },
   { path: "ingresos", label: "Ingresos", icon: "income", render: renderIngresos },
   { path: "egresos", label: "Egresos", icon: "expense", render: renderEgresos },
+  { path: "reportes", label: "Reportes", icon: "sheet", render: renderReportes },
 ];
 
 const content = document.getElementById("app-content");
 const sidebarNav = document.getElementById("sidebar-nav");
 const tabbarNav = document.getElementById("tabbar-nav");
+const drawerNav = document.getElementById("drawer-nav");
 
 let ctx = null;
 let cleanupCurrent = null;
@@ -40,6 +43,7 @@ function navLinkTabbar(m) {
 function buildNav() {
   sidebarNav.innerHTML = MODULES.map(navLinkSidebar).join("");
   tabbarNav.innerHTML = MODULES.map(navLinkTabbar).join("");
+  if (drawerNav) drawerNav.innerHTML = MODULES.map(navLinkSidebar).join("");
 }
 
 function setActiveLink(path) {

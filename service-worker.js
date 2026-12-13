@@ -9,7 +9,7 @@
 // instalados.
 // ============================================================
 
-const CACHE_VERSION = "medicar-socios-v12";
+const CACHE_VERSION = "medicar-socios-v13";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -40,6 +40,7 @@ const CORE_ASSETS = [
   "./js/modules/dashboard.js",
   "./js/modules/ingresos.js",
   "./js/modules/egresos.js",
+  "./js/modules/reportes.js",
   "./assets/logo-mark.png",
   "./assets/code-reset-badge.png",
   "./assets/icon-192.png",

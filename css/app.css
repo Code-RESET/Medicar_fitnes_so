@@ -224,3 +224,113 @@
   .app-tabbar { display: none; }
   .app-content { padding: var(--space-6) var(--space-6) var(--space-7); }
 }
+
+/* ---------- Menú hamburguesa (v13) ---------- */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.35);
+  animation: fadeIn var(--dur-fast) var(--ease);
+}
+.drawer-backdrop[hidden] { display: none; }
+
+.app-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(84vw, 320px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: calc(env(safe-area-inset-top, 0px) + 18px) var(--space-4) calc(env(safe-area-inset-bottom, 0px) + 18px);
+  background: var(--bg-card-solid);
+  box-shadow: var(--shadow-lg);
+  transform: translateX(105%);
+  transition: transform 260ms var(--ease, ease);
+  visibility: hidden;
+}
+.app-drawer.open { transform: translateX(0); visibility: visible; }
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.drawer-user { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.drawer-user strong { font-size: 0.95rem; }
+.drawer-user small {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drawer-nav { flex: 0 0 auto; }
+.drawer-nav a { padding: 13px 12px; font-size: 1rem; } /* área táctil grande */
+.drawer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.drawer-actions .sidebar-action-btn { padding-top: 12px; padding-bottom: 12px; }
+.drawer-logout { color: var(--danger) !important; }
+.drawer-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+}
+.drawer-foot img { width: 18px; height: 18px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-drawer { transition: none; }
+}
+
+/* ---------- Pestaña Reportes (v13) ---------- */
+.report-list { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: 72px; } /* que la barra inferior no tape la última ficha */
+.report-card { padding: var(--space-5); }
+.report-head { display: flex; align-items: center; gap: 12px; }
+.report-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 132, 255, 0.12);
+  color: var(--accent);
+}
+.report-icon svg { width: 22px; height: 22px; }
+.report-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.report-body h3 { font-size: 1.02rem; }
+.report-body p { font-size: 0.84rem; }
+.report-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.report-fig {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+  min-width: 0;
+}
+.report-fig span { font-size: 0.68rem; color: var(--text-dim); }
+.report-fig strong { font-size: 0.84rem; overflow-wrap: anywhere; }
+.report-fig.pos strong { color: var(--success); }
+.report-fig.neg strong { color: var(--danger); }
+.report-fig.warn strong { color: var(--accent-2); }
+.drawer-actions .sidebar-action-btn { margin-bottom: 0; }

@@ -192,26 +192,48 @@
         <span>Medicar</span>
         <span class="app-version" id="app-version-header"></span>
       </div>
-      <div class="header-actions">
-        <button type="button" class="btn-icon" data-theme-toggle aria-label="Cambiar tema" title="Cambiar tema">
-          <span class="theme-toggle-icon"></span>
-        </button>
-        <button id="backup-btn-header" class="btn-icon" title="Descargar respaldo" aria-label="Descargar respaldo">
-          <span data-icon="download"></span>
-        </button>
-        <button id="update-btn-header" class="btn-icon" title="Buscar actualización" aria-label="Buscar actualización">
-          <span data-icon="refresh"></span>
-        </button>
-        <button id="logout-btn-header" class="btn-icon" title="Salir" aria-label="Salir">
-          <span data-icon="logout"></span>
-        </button>
-      </div>
+      <button type="button" id="menu-btn" class="btn-icon" aria-label="Abrir menú" aria-expanded="false" aria-controls="app-drawer">
+        <span data-icon="menu"></span>
+      </button>
     </header>
 
     <main id="app-content" class="app-content"></main>
 
     <nav id="tabbar-nav" class="app-tabbar"></nav>
   </div>
+
+  <!-- Menú hamburguesa (celular). Se abre con #menu-btn; se cierra al
+       tocar fuera, con Escape o al elegir una opción. -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="app-drawer" class="app-drawer" aria-hidden="true" aria-label="Menú">
+    <div class="drawer-head">
+      <div class="user-avatar" id="drawer-avatar">?</div>
+      <div class="drawer-user">
+        <strong id="drawer-name"></strong>
+        <small id="drawer-email"></small>
+      </div>
+      <button type="button" id="drawer-close" class="btn-icon" aria-label="Cerrar menú"><span data-icon="close"></span></button>
+    </div>
+
+    <nav id="drawer-nav" class="app-nav drawer-nav"></nav>
+
+    <div class="drawer-actions">
+      <button type="button" id="update-btn-drawer" class="sidebar-action-btn">
+        <span data-icon="refresh"></span><span>Buscar actualización</span>
+      </button>
+      <button type="button" class="sidebar-action-btn" data-theme-toggle>
+        <span class="theme-toggle-icon"></span><span class="theme-toggle-label">Modo oscuro</span>
+      </button>
+      <button type="button" id="logout-btn-drawer" class="sidebar-action-btn drawer-logout">
+        <span data-icon="logout"></span><span>Cerrar sesión</span>
+      </button>
+    </div>
+
+    <div class="drawer-foot">
+      <img src="assets/code-reset-badge.png" alt="Code-Reset" />
+      <span>Medicar <span id="app-version-drawer"></span> · CODE-RESET</span>
+    </div>
+  </aside>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>

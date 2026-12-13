@@ -153,3 +153,80 @@ export async function downloadBackup(repo) {
     reportError(err, "respaldo.excel", "No se pudo generar el respaldo. Intenta de nuevo.");
   }
 }
+
+// ------------------------------------------------------------
+// Reportes de la pestaña "Reportes" (v13)
+// ------------------------------------------------------------
+
+function nombreArchivo(texto) {
+  return texto.replace(/[\\/:*?"<>|]/g, "-");
+}
+
+// Hoja "Resumen": tabla de 2 columnas (Concepto | Monto), fácil de leer
+// o imprimir para el cierre de mes entre socios.
+function buildResumenSheet(month, ingresosMes, egresosMes, repo) {
+  const rows = [
+    { Concepto: `Reporte de ${capitalize(monthLabel(month))}`, Monto: "" },
+    { Concepto: "Total ingresos", Monto: sum(ingresosMes) },
+    { Concepto: "Total gastos", Monto: sum(egresosMes) },
+    { Concepto: "Balance (ingresos − gastos)", Monto: sum(ingresosMes) - sum(egresosMes) },
+    { Concepto: "Gastos sin comprobante", Monto: sum(egresosMes.filter((r) => !r.tieneComprobante)) },
+    { Concepto: "", Monto: "" },
+    { Concepto: "¿Quién puso dinero?", Monto: "" },
+    ...[...repo.socios().map((s) => s.uid), "caja"].map((p) => ({
+      Concepto: repo.nombrePagador(p),
+      Monto: sum(egresosMes.filter((r) => r.pagadoPor === p)),
+    })),
+  ];
+  const sheet = window.XLSX.utils.json_to_sheet(rows);
+  sheet["!cols"] = [{ wch: 34 }, { wch: 16 }];
+  return sheet;
+}
+
+/**
+ * Reporte de un mes. Si se pasa `pagador` ("caja" o uid de un socio),
+ * solo incluye los gastos que pagó esa persona (reporte por socio).
+ */
+export async function downloadMonthReport(repo, month, pagador = null) {
+  if (!window.XLSX) {
+    showToast("No se pudo generar el Excel: necesitas conexión a internet para cargarlo.", "error");
+    return false;
+  }
+  try {
+    const [ingresos, egresos] = await Promise.all([
+      snapshotOnce(repo.subscribeIngresos),
+      snapshotOnce(repo.subscribeEgresos),
+    ]);
+    const ingresosMes = ingresos.filter((r) => monthKey(r.fechaPercepcion) === month);
+    let egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === month);
+    const mesTexto = capitalize(monthLabel(month));
+    const workbook = window.XLSX.utils.book_new();
+    let archivo;
+
+    if (pagador) {
+      egresosMes = egresosMes.filter((r) => r.pagadoPor === pagador);
+      const nombre = repo.nombrePagador(pagador);
+      window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.json_to_sheet([
+        { Concepto: `Pagado por ${nombre} en ${mesTexto}`, Monto: sum(egresosMes) },
+        { Concepto: "Con comprobante", Monto: sum(egresosMes.filter((r) => r.tieneComprobante)) },
+        { Concepto: "Sin comprobante", Monto: sum(egresosMes.filter((r) => !r.tieneComprobante)) },
+        { Concepto: "Número de gastos", Monto: egresosMes.length },
+      ]), "Resumen");
+      window.XLSX.utils.book_append_sheet(workbook, buildEgresosSheet(egresosMes, repo), "Gastos");
+      archivo = `Medicar - Gastos de ${nombre} - ${mesTexto}.xlsx`;
+    } else {
+      window.XLSX.utils.book_append_sheet(workbook, buildResumenSheet(month, ingresosMes, egresosMes, repo), "Resumen");
+      window.XLSX.utils.book_append_sheet(workbook, buildIngresosSheet(ingresosMes), "Ingresos");
+      window.XLSX.utils.book_append_sheet(workbook, buildEgresosSheet(egresosMes, repo), "Gastos");
+      window.XLSX.utils.book_append_sheet(workbook, buildSociosSheet(egresosMes, repo), "Por socio");
+      archivo = `Medicar - Reporte ${mesTexto}.xlsx`;
+    }
+
+    window.XLSX.writeFile(workbook, nombreArchivo(archivo));
+    showToast("Reporte descargado", "success");
+    return true;
+  } catch (err) {
+    reportError(err, "reportes.excel", "No se pudo generar el reporte. Intenta de nuevo.");
+    return false;
+  }
+}
