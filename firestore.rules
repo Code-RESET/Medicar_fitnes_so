@@ -1,0 +1,293 @@
+rules_version = '2';
+
+// ============================================================
+// firestore.rules — Control de gastos por socio (Medicar)
+// Versión: 0.2.3
+//
+// Principios:
+//  1. Todo cerrado por defecto: lo que no está permitido aquí, se niega.
+//  2. Solo entra quien tiene un documento en /socios/{uid} con activo == true.
+//     Ese documento lo crea el admin (o Angel desde la consola para el primer admin).
+//  3. Nadie borra nada: los gastos se ANULAN (anulado: true).
+//  4. Un socio solo crea y edita SUS gastos; el admin puede todo (menos borrar).
+//  5. Las funciones de permiso se LLAMAN en cada regla (bug de NEXORA: puede()
+//     existía pero nunca se usaba). Los tests de /tests lo comprueban.
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funciones de apoyo ----------
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function rutaSocio(uid) {
+      return /databases/$(database)/documents/socios/$(uid);
+    }
+
+    function esSocioActivo() {
+      return autenticado()
+        && exists(rutaSocio(request.auth.uid))
+        && get(rutaSocio(request.auth.uid)).data.activo == true;
+    }
+
+    function esAdmin() {
+      return esSocioActivo()
+        && get(rutaSocio(request.auth.uid)).data.rol == 'admin';
+    }
+
+    function esTextoCorto(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function esFechaISO(v) {
+      // "AAAA-MM-DD" con mes 01-12 y día 01-31 (años 2000-2099)
+      return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function rutaGasto(id) {
+      return /databases/$(database)/documents/gastos/$(id);
+    }
+
+    // Entrada de bitácora de la versión `v` de un gasto: id "<gastoId>_<v>".
+    function rutaBitacora(gastoId, v) {
+      return /databases/$(database)/documents/bitacora/$(gastoId + '_' + string(v));
+    }
+
+    // Opcional: si el campo viene, debe ser texto de máximo `max` caracteres.
+    function textoOpcional(d, campo, max) {
+      return !(campo in d) || d[campo] == null || esTextoCorto(d[campo], max);
+    }
+
+    // Marca de tiempo: si viene, debe ser la hora del servidor (serverTimestamp()).
+    // Evita fechas inventadas desde el teléfono.
+    function horaServidorOpcional(d, campo) {
+      return !(campo in d) || d[campo] == request.time;
+    }
+
+    // Campos que el cliente NO puede cambiar en un update.
+    function noCambia(campos) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(campos);
+    }
+
+    // ---------- socios ----------
+    // Todos los socios activos ven a los demás (transparencia, propuesta duda 5).
+    // Cualquier usuario con sesión puede leer SU propio documento (si existe),
+    // para que la app sepa si está dado de alta sin provocar un error.
+    // Solo el admin da de alta / edita socios. Nadie borra.
+    match /socios/{uid} {
+      allow read: if esSocioActivo() || (autenticado() && request.auth.uid == uid);
+      allow create, update: if esAdmin() && socioValido();
+      allow delete: if false;
+
+      function socioValido() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['nombre', 'correo', 'rol', 'activo', 'color',
+                                 'participacionPct', 'createdAt', 'updatedAt'])
+          && esTextoCorto(d.nombre, 80) && d.nombre.size() > 0
+          && d.rol in ['admin', 'socio']
+          && d.activo is bool
+          && textoOpcional(d, 'correo', 120)
+          && (!('color' in d) || d.color == null
+              || (d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')))
+          // participacionPct queda opcional hasta que Efrén conteste la duda 4.
+          && (!('participacionPct' in d) || d.participacionPct == null
+              || (d.participacionPct is number && d.participacionPct >= 0 && d.participacionPct <= 100));
+      }
+    }
+
+    // ---------- gastos ----------
+    match /gastos/{gastoId} {
+      allow read: if esSocioActivo();
+
+      allow create: if esSocioActivo()
+        && gastoValido(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.anulado == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        // Bitácora obligatoria: cada versión del gasto debe llevar su entrada
+        // "<id>_<version>" en el mismo batch. Sin bitácora, no se guarda.
+        && request.resource.data.version == 1
+        && existsAfter(rutaBitacora(gastoId, 1))
+        // Un socio solo registra gastos a su nombre; el admin puede capturar por otro.
+        && (request.resource.data.socioId == request.auth.uid || esAdmin());
+
+      allow update: if esSocioActivo()
+        && gastoValido(request.resource.data)
+        && request.resource.data.updatedBy == request.auth.uid
+        && noCambia(['createdBy', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.version == resource.data.version + 1
+        && existsAfter(rutaBitacora(gastoId, request.resource.data.version))
+        && (
+          esAdmin()
+          || (
+            // Dueño del gasto: puede editarlo o anularlo mientras no esté anulado,
+            // pero no puede reasignarlo a otro socio ni "des-anularlo".
+            resource.data.socioId == request.auth.uid
+            && resource.data.anulado == false
+            && noCambia(['socioId'])
+          )
+        );
+
+      allow delete: if false;
+
+      function gastoValido(d) {
+        return d.keys().hasOnly(['socioId', 'concepto', 'categoriaId', 'proveedorId',
+                                 'montoCentavos', 'fechaGasto', 'fechaVencimiento',
+                                 'formaPago', 'pagadoPor', 'estado', 'notas',
+                                 'comprobanteUrl', 'anulado', 'motivoAnulacion',
+                                 'itemsCount', 'createdBy', 'updatedBy',
+                                 'createdAt', 'updatedAt', 'version'])
+          && d.version is int
+          && d.socioId is string
+          && exists(rutaSocio(d.socioId))
+          && esTextoCorto(d.concepto, 120) && d.concepto.size() > 0
+          && d.categoriaId is string
+          && exists(/databases/$(database)/documents/categorias/$(d.categoriaId))
+          && (!('proveedorId' in d) || d.proveedorId == null || d.proveedorId == ''
+              || (d.proveedorId is string
+                  && exists(/databases/$(database)/documents/proveedores/$(d.proveedorId))))
+          && d.montoCentavos is int && d.montoCentavos > 0 && d.montoCentavos <= 100000000
+          && esFechaISO(d.fechaGasto)
+          && d.formaPago in ['Efectivo', 'Transferencia', 'Tarjeta', 'Domiciliado']
+          && d.pagadoPor in ['caja_comun', 'socio']
+          && d.estado in ['Pagado', 'Pendiente']
+          && d.anulado is bool
+          && (!('notas' in d) || esTextoCorto(d.notas, 500))
+          && textoOpcional(d, 'proveedorId', 64)
+          && textoOpcional(d, 'motivoAnulacion', 300)
+          && textoOpcional(d, 'comprobanteUrl', 500)
+          && (!('itemsCount' in d) || (d.itemsCount is int && d.itemsCount >= 0 && d.itemsCount <= 200))
+          && (!('fechaVencimiento' in d) || d.fechaVencimiento == null || esFechaISO(d.fechaVencimiento));
+      }
+
+      // ---------- gastos/{id}/items: qué se compró ----------
+      match /items/{itemId} {
+        allow read: if esSocioActivo();
+
+        // Los artículos solo se crean en el MISMO batch que crea el gasto
+        // (antes no existía, después sí). Después ya no se agregan ni se cambian:
+        // así no se puede alterar lo comprado sin dejar rastro.
+        allow create: if esSocioActivo()
+          && itemValido(request.resource.data)
+          && !exists(rutaGasto(gastoId))
+          && existsAfter(rutaGasto(gastoId))
+          && getAfter(/databases/$(database)/documents/gastos/$(gastoId)).data.anulado == false
+          && (getAfter(/databases/$(database)/documents/gastos/$(gastoId)).data.socioId == request.auth.uid
+              || esAdmin());
+
+        allow update, delete: if false;
+
+        function itemValido(d) {
+          return d.keys().hasOnly(['descripcion', 'cantidad', 'precioUnitarioCentavos',
+                                   'subtotalCentavos'])
+            && esTextoCorto(d.descripcion, 120) && d.descripcion.size() > 0
+            && d.cantidad is number && d.cantidad > 0 && d.cantidad <= 100000
+            && d.precioUnitarioCentavos is int && d.precioUnitarioCentavos >= 0
+            && d.precioUnitarioCentavos <= 100000000
+            && d.subtotalCentavos is int && d.subtotalCentavos >= 0
+            && d.subtotalCentavos <= 100000000;
+        }
+      }
+    }
+
+    // ---------- categorias (catálogo del admin) ----------
+    match /categorias/{id} {
+      allow read: if esSocioActivo();
+      allow create, update: if esAdmin() && catalogoValido(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ---------- proveedores ----------
+    // Cualquier socio puede dar de alta un proveedor al capturar (rapidez),
+    // solo el admin edita o desactiva.
+    match /proveedores/{id} {
+      allow read: if esSocioActivo();
+      allow create: if esSocioActivo() && catalogoValido(request.resource.data)
+        && request.resource.data.activo == true;
+      allow update: if esAdmin() && catalogoValido(request.resource.data);
+      allow delete: if false;
+    }
+
+    function catalogoValido(d) {
+      return d.keys().hasOnly(['nombre', 'activo', 'createdAt', 'updatedAt'])
+        && esTextoCorto(d.nombre, 80) && d.nombre.size() > 0
+        && d.activo is bool;
+    }
+
+    // ---------- bitacora (solo se agrega, solo la lee el admin) ----------
+    match /bitacora/{id} {
+      allow read: if esAdmin();
+      allow create: if esSocioActivo() && bitacoraValida(request.resource.data);
+      allow update, delete: if false;
+
+      // Anti-falsificación:
+      //  - el id es "<gastoId>_<version>" de la versión que el usuario acaba de
+      //    escribir en el MISMO batch (updatedBy suyo, updatedAt = ahora);
+      //  - "crear" solo para la versión 1; "anular" solo si el gasto quedó anulado;
+      //  - lo que dice "despues" debe coincidir con el gasto guardado, y "antes"
+      //    con el gasto como estaba (campos clave).
+      function bitacoraValida(d) {
+        let g = getAfter(rutaGasto(d.docId)).data;
+        return d.keys().hasOnly(['accion', 'coleccion', 'docId', 'socioId',
+                                 'fecha', 'antes', 'despues'])
+          && d.socioId == request.auth.uid
+          && d.coleccion == 'gastos'
+          && d.docId is string
+          && d.fecha == request.time
+          && d.accion in ['crear', 'editar', 'anular']
+          && id == d.docId + '_' + string(g.version)
+          && g.updatedBy == request.auth.uid
+          && g.updatedAt == request.time
+          && (d.accion == 'crear') == (g.version == 1)
+          && (d.accion != 'anular' || g.anulado == true)
+          && coincide(d.despues, g)
+          && (d.accion == 'crear'
+              ? (!('antes' in d) || d.antes == null)
+              : coincide(d.antes, get(rutaGasto(d.docId)).data));
+      }
+
+      // Cada campo clave que venga en `m` debe ser igual al del gasto `g`.
+      function coincide(m, g) {
+        return m is map && m.keys().size() <= 20
+          && (!('montoCentavos' in m) || m.montoCentavos == g.montoCentavos)
+          && (!('socioId' in m) || m.socioId == g.socioId)
+          && (!('concepto' in m) || m.concepto == g.concepto)
+          && (!('categoriaId' in m) || m.categoriaId == g.categoriaId)
+          && (!('fechaGasto' in m) || m.fechaGasto == g.fechaGasto)
+          && (!('estado' in m) || m.estado == g.estado)
+          && (!('anulado' in m) || m.anulado == g.anulado)
+          && (!('motivoAnulacion' in m) || m.motivoAnulacion == g.get('motivoAnulacion', null));
+      }
+    }
+
+    // ---------- errores (aviso de errores silenciosos) ----------
+    // Socios activos reportan libremente. Un usuario que NO es socio (cuenta mal
+    // configurada) solo puede dejar UN reporte, con id = su uid: así sirve para
+    // detectar fallas de configuración pero nadie puede inundar la colección.
+    // Solo el admin los lee.
+    match /errores/{id} {
+      allow read: if esAdmin();
+      allow create: if autenticado()
+        && (esSocioActivo() || id == request.auth.uid)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'mensaje', 'origen', 'stack',
+                                                 'url', 'userAgent', 'appVersion', 'fecha'])
+        && esTextoCorto(request.resource.data.mensaje, 1000)
+        && textoOpcional(request.resource.data, 'origen', 120)
+        && textoOpcional(request.resource.data, 'url', 300)
+        && textoOpcional(request.resource.data, 'userAgent', 300)
+        && textoOpcional(request.resource.data, 'appVersion', 20)
+        && horaServidorOpcional(request.resource.data, 'fecha')
+        && (!('stack' in request.resource.data) || esTextoCorto(request.resource.data.stack, 4000));
+      allow update, delete: if false;
+    }
+
+    // ingresos y liquidaciones (saldos entre socios) quedan cerrados hasta
+    // tener respuesta de Efrén a la duda 3. Sin regla = acceso negado.
+  }
+}
