@@ -26,7 +26,7 @@ import {
   onSnapshot,
   query,
   where,
-  getDocs,
+  getDocsFromServer,
   getDoc,
   writeBatch,
   orderBy,
@@ -41,7 +41,10 @@ import { reportError } from "../utils/errors.js";
 // (Firestore rechaza consultas que podrían traer docs prohibidos).
 export async function findNegocioForUser(uid) {
   const q = query(collection(db, "negocios"), where("miembros", "array-contains", uid));
-  const snap = await getDocs(q);
+  // FromServer: sin red, getDocs() puede responder "vacío" desde caché y
+  // la app concluiría que no es socio (y le cerraría la sesión). Así, sin
+  // red se lanza un error y app.js ofrece "Reintentar".
+  const snap = await getDocsFromServer(q);
   if (snap.empty) return null;
   const d = snap.docs[0];
   const data = d.data();
@@ -61,6 +64,7 @@ function snapshotToRecords(snapshot) {
 // Sin un callback de error, onSnapshot falla en silencio: la lista se
 // queda vacía y se ve idéntica a "no hay registros". Con esto se avisa.
 function onSnapshotError(err) {
+  if (err && typeof err === "object") err.yaReportado = true; // evita doble aviso en reportes
   reportError(err, "firestore.onSnapshot", "No se pudieron cargar los datos. Revisa tu conexión.");
 }
 

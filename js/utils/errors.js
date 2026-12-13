@@ -20,8 +20,11 @@ let sink = null; // función async (registro) => guarda en Firestore
 const pending = [];
 const MAX_PENDING = 20; // evita crecer sin límite si un error se repite en bucle
 
+let generacion = 0; // cambia con cada sesión: un envío viejo no toca la cola nueva
+
 export function setErrorSink(fn) {
   sink = fn;
+  generacion++;
   // Al cerrar sesión (fn = null) se descarta la cola: si no, los errores
   // de un socio se guardarían a nombre del siguiente que entre.
   if (!fn) pending.length = 0;
@@ -33,12 +36,13 @@ let flushing = false; // candado: un solo envío a la vez (evita duplicados/pér
 async function flush() {
   if (!sink || flushing) return;
   flushing = true;
+  const miGeneracion = generacion;
   try {
-    while (pending.length && sink) {
+    while (pending.length && sink && miGeneracion === generacion) {
       const r = pending[0];
       try {
         await sink(r);
-        pending.shift();
+        if (pending[0] === r) pending.shift();
       } catch (e) {
         // Último recurso: si ni el reporte se puede guardar (sin red),
         // queda en la cola y se reintenta con el siguiente error.
@@ -48,6 +52,8 @@ async function flush() {
     }
   } finally {
     flushing = false;
+    // Si cambió la sesión mientras se enviaba, procesar lo de la nueva.
+    if (miGeneracion !== generacion && pending.length) flush();
   }
 }
 

@@ -109,7 +109,11 @@ export function renderEgresos(container, ctx) {
       { value: "caja", label: "Caja del negocio" },
     ];
     // Por defecto: quien está capturando (el caso más común es "yo lo pagué").
-    const pagadorInicial = record?.pagadoPor || appState.user?.uid || "caja";
+    // Si el gasto lo pagó alguien que ya no es socio, no se preselecciona
+    // nada y se pide elegir (las reglas solo aceptan socios actuales o caja).
+    const pagadorInicial = record
+      ? (pagadorValido(repo, record.pagadoPor) ? record.pagadoPor : null)
+      : appState.user?.uid || "caja";
 
     const html = `
       <div class="modal-header">
@@ -144,6 +148,7 @@ export function renderEgresos(container, ctx) {
               .join("")}
           </div>
           <span class="field-hint">Si lo pagaste de tu bolsa, elige tu nombre: así a fin de mes se sabe cuánto puso cada quien.</span>
+          <p class="field-error" id="f-pagador-error" ${record && !pagadorInicial ? "" : "hidden"}>Quien pagó este gasto ya no es socio. Elige quién pagó (o Caja del negocio).</p>
         </div>
         <div class="field">
           <span class="field-label">Comprobante (foto del ticket o factura)</span>
@@ -203,6 +208,7 @@ export function renderEgresos(container, ctx) {
           const btn = e.target.closest("button[data-value]");
           if (!btn) return;
           pagadorValue = btn.dataset.value;
+          sheet.querySelector("#f-pagador-error").hidden = true;
           pagadorGroup.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
         });
 
@@ -220,6 +226,7 @@ export function renderEgresos(container, ctx) {
           fotoStatus.textContent = "Preparando foto…";
           fotoInput.value = ""; // permite volver a elegir la misma foto
           fotoDataUrl = null;   // mientras se procesa la nueva, no usar la anterior
+          fotoPreview.hidden = true; // ni mostrarla
           const tarea = comprimirFoto(file)
             .then((url) => {
               if (fotoProcesando !== tarea) return; // ya eligieron otra foto
@@ -245,6 +252,8 @@ export function renderEgresos(container, ctx) {
           fotoStatus.textContent = "Cargando comprobante…";
           try {
             const url = await repo.getComprobante(record.id);
+            // Si mientras cargaba eligieron una foto nueva, no tapar su vista previa.
+            if (fotoProcesando || fotoDataUrl) return;
             if (!url) { fotoStatus.textContent = "No se encontró la foto."; return; }
             fotoPreview.src = url;
             fotoPreview.hidden = false;
@@ -293,6 +302,10 @@ export function renderEgresos(container, ctx) {
           // gastos guardados antes de que existiera este campo.
           if (isEdit) data.tieneComprobante = Boolean(record.tieneComprobante);
           if (!data.gasto) return;
+          if (!pagadorValue) {
+            sheet.querySelector("#f-pagador-error").hidden = false;
+            return;
+          }
 
           submitting = true;
           try {
@@ -349,14 +362,14 @@ export function renderEgresos(container, ctx) {
           const fechaVencimiento = shiftDateToMonth(r.fechaVencimiento, appState.activeMonth);
           return repo.addEgreso({
             gasto: r.gasto,
-            categoria: r.categoria,
+            categoria: r.categoria || "Otro",
             monto: r.monto,
             diaVencimiento: fechaVencimiento.getDate(),
             fechaVencimiento,
-            formaPago: r.formaPago,
+            formaPago: r.formaPago || "Efectivo",
             estado: "Pendiente",
-            notas: r.notas,
-            pagadoPor: r.pagadoPor || "caja",
+            notas: r.notas || "",
+            pagadoPor: pagadorValido(repo, r.pagadoPor) ? r.pagadoPor : "caja",
           });
         })
       );
@@ -409,6 +422,10 @@ export function renderEgresos(container, ctx) {
     unsubscribeRepo();
     unsubscribeState();
   };
+}
+
+function pagadorValido(repo, p) {
+  return p === "caja" || repo.socios().some((s) => s.uid === p);
 }
 
 // Visor de la foto a pantalla completa (tocar para cerrar).

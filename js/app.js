@@ -88,6 +88,7 @@ const emailError = document.getElementById("email-error");
 const passwordError = document.getElementById("password-error");
 const loginBtn = document.getElementById("login-btn");
 const loginAlert = document.getElementById("login-alert");
+const retryBtn = document.getElementById("login-retry");
 
 function isEmailValid(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -114,6 +115,7 @@ function validateLoginForm() {
 function hideLoginAlert() {
   loginAlert.hidden = true;
   loginAlert.textContent = "";
+  retryBtn.hidden = true;
 }
 
 function showLoginAlert(message) {
@@ -135,7 +137,10 @@ loginForm?.addEventListener("submit", async (e) => {
 
   try {
     const { login } = await loadAuth();
-    await login(emailInput.value.trim(), passwordInput.value);
+    const cred = await login(emailInput.value.trim(), passwordInput.value);
+    // Si la sesión ya estaba abierta con este mismo usuario (falló abrir el
+    // negocio por la red), Firebase no vuelve a avisar: reintentamos aquí.
+    if (retryUser && cred?.user?.uid === retryUser.uid) startSharedSession(cred.user);
     // watchAuthState() se encarga de mostrar el app-shell.
   } catch (err) {
     const { translateAuthError } = await loadAuth();
@@ -214,34 +219,56 @@ function paintUser(user, name) {
 // averiguar a qué NEGOCIO pertenece este usuario (documento
 // negocios/{id} cuyo arreglo `miembros` contiene su uid). Si no
 // pertenece a ninguno, no entra: se le avisa y se cierra su sesión.
+// Si no se pudo abrir el negocio por la red, se guarda aquí el usuario
+// para reintentar (botón "Reintentar" o al volver la conexión) SIN
+// cerrarle la sesión: así no tiene que volver a escribir su contraseña.
+let retryUser = null;
+
+retryBtn.addEventListener("click", () => {
+  if (retryUser) startSharedSession(retryUser);
+});
+window.addEventListener("online", () => {
+  if (retryUser) startSharedSession(retryUser);
+});
+
 async function startSharedSession(user) {
+  hideLoginAlert();
+  let mod, negocio;
   try {
-    const { findNegocioForUser, createFirestoreRepo, displayName, saveErrorRecord } =
-      await import("./data/firestore-repo.js");
-    const negocio = await findNegocioForUser(user.uid);
-    if (!negocio) {
+    mod = await import("./data/firestore-repo.js");
+    negocio = await mod.findNegocioForUser(user.uid);
+  } catch (err) {
+    // Solo si Firebase dice "sin permiso" se cierra la sesión; si es la
+    // red, se ofrece reintentar y la sesión se conserva.
+    if (err?.code === "permission-denied") {
+      retryUser = null;
+      reportError(err, "app.inicioSesion", "Tu cuenta no tiene acceso a este negocio.");
       const { logout } = await loadAuth();
-      await logout();
+      await logout().catch(() => {});
       showScreen("login");
-      showLoginAlert("Tu cuenta todavía no está dada de alta como socio. Pide al administrador que te agregue.");
+      showLoginAlert("Tu cuenta no tiene acceso. Pide al administrador que te agregue.");
       return;
     }
-    setErrorSink((r) => saveErrorRecord(negocio.id, user.uid, r));
-    enterApp(user, createFirestoreRepo(negocio, user), displayName(negocio, user));
-  } catch (err) {
-    reportError(err, "app.inicioSesion", "No se pudo abrir el negocio. Revisa tu conexión e intenta de nuevo.");
-    // Se cierra la sesión para que, al volver a entrar, Firebase dispare
-    // de nuevo onAuthStateChanged y se reintente buscar el negocio.
-    // (Sin esto, re-entrar con el mismo usuario no hacía nada.)
-    try {
-      const { logout } = await loadAuth();
-      await logout();
-    } catch (e) {
-      console.error("No se pudo cerrar la sesión tras el error:", e);
-    }
+    retryUser = user;
+    reportError(err, "app.inicioSesion", "No se pudo abrir el negocio. Revisa tu conexión.");
     showScreen("login");
-    showLoginAlert("No se pudo abrir el negocio. Revisa tu conexión y vuelve a entrar.");
+    showLoginAlert("No se pudo abrir el negocio. Revisa tu conexión y toca Reintentar.");
+    retryBtn.hidden = false;
+    return;
   }
+  retryUser = null;
+  const { createFirestoreRepo, displayName, saveErrorRecord } = mod;
+  if (!negocio) {
+    const { logout } = await loadAuth();
+    await logout();
+    showScreen("login");
+    showLoginAlert("Tu cuenta todavía no está dada de alta como socio. Pide al administrador que te agregue.");
+    return;
+  }
+  setErrorSink((r) => saveErrorRecord(negocio.id, user.uid, r));
+  // Fuera del try: un error al dibujar la pantalla NO debe sacar al socio
+  // ni confundirse con un problema de conexión (lo atrapa errors.js).
+  enterApp(user, createFirestoreRepo(negocio, user), displayName(negocio, user));
 }
 
 // ---------- Arranque de la app autenticada ----------
@@ -270,6 +297,7 @@ if (!isBlockedByDevice()) {
         } else {
           stopRouter();
           setDrawer(false);
+          retryUser = null;
           appState.user = null;
           appState.repo = null;
           setErrorSink(null);

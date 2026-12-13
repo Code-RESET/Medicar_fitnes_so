@@ -6,4 +6,4 @@
 // shell base, igual que ya se hace con CACHE_VERSION.
 // ============================================================
 
-export const APP_VERSION = "14";
+export const APP_VERSION = "15";

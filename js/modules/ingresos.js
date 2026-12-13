@@ -212,11 +212,11 @@ export function renderIngresos(container, ctx) {
         prevRecords.map((r) =>
           repo.addIngreso({
             concepto: r.concepto,
-            categoria: r.categoria,
+            categoria: r.categoria || "Otro",
             monto: r.monto,
             fechaPercepcion: shiftDateToMonth(r.fechaPercepcion, appState.activeMonth),
-            formaRecepcion: r.formaRecepcion,
-            notas: r.notas,
+            formaRecepcion: r.formaRecepcion || "Efectivo",
+            notas: r.notas || "",
           })
         )
       );

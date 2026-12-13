@@ -102,17 +102,18 @@ function buildBalanceSheet(ingresos, egresos) {
 // "registro real de cuánto gastó cada quien" para el cierre de mes.
 function buildSociosSheet(egresos, repo) {
   const months = [...new Set(egresos.map((r) => monthKey(r.fechaVencimiento)))].filter(Boolean).sort();
-  const pagadores = [...repo.socios().map((s) => s.uid), "caja"];
+  const pagadores = [...repo.socios().map((s) => s.uid), "caja", null]; // null = otros / sin indicar
   const rows = [];
   months.forEach((m) => {
     const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === m);
     pagadores.forEach((p) => {
-      const recs = egresosMes.filter((r) => r.pagadoPor === p && r.estado === "Pagado");
+      const recs = egresosMes.filter((r) => r.estado === "Pagado" &&
+        (p === null ? !esPagadorConocido(repo, r.pagadoPor) : r.pagadoPor === p));
       if (!recs.length) return;
       const sinComp = recs.filter((r) => !r.tieneComprobante);
       rows.push({
         Mes: capitalize(monthLabel(m)),
-        "Quién pagó": repo.nombrePagador(p),
+        "Quién pagó": p === null ? "Otros / sin indicar" : repo.nombrePagador(p),
         "Total pagado": sum(recs),
         Gastos: recs.length,
         "Con comprobante": sum(recs) - sum(sinComp),
@@ -121,6 +122,10 @@ function buildSociosSheet(egresos, repo) {
     });
   });
   return window.XLSX.utils.json_to_sheet(rows.length ? rows : [{ Mes: "Sin gastos registrados" }]);
+}
+
+function esPagadorConocido(repo, p) {
+  return p === "caja" || repo.socios().some((s) => s.uid === p);
 }
 
 function sum(records) {
@@ -153,7 +158,7 @@ export async function downloadBackup(repo) {
     window.XLSX.writeFile(workbook, `Medicar - Respaldo - ${today}.xlsx`);
     showToast("Respaldo descargado", "success");
   } catch (err) {
-    reportError(err, "respaldo.excel", "No se pudo generar el respaldo. Intenta de nuevo.");
+    if (!err?.yaReportado) reportError(err, "respaldo.excel", "No se pudo generar el respaldo. Intenta de nuevo.");
   }
 }
 
@@ -180,6 +185,9 @@ function buildResumenSheet(month, ingresosMes, egresosMes, repo) {
       Concepto: repo.nombrePagador(p),
       Monto: sum(egresosMes.filter((r) => r.pagadoPor === p && r.estado === "Pagado")),
     })),
+    // Igual que en Inicio: lo pagado por alguien que ya no es socio (o sin
+    // dato) va aquí, para que las filas + pendientes sumen el total.
+    { Concepto: "Otros / sin indicar", Monto: sum(egresosMes.filter((r) => r.estado === "Pagado" && !esPagadorConocido(repo, r.pagadoPor))) },
     { Concepto: "Gastos por pagar (pendientes)", Monto: sum(egresosMes.filter((r) => r.estado !== "Pagado")) },
   ];
   const sheet = window.XLSX.utils.json_to_sheet(rows);
@@ -232,7 +240,7 @@ export async function downloadMonthReport(repo, month, pagador = null) {
     showToast("Reporte descargado", "success");
     return true;
   } catch (err) {
-    reportError(err, "reportes.excel", "No se pudo generar el reporte. Intenta de nuevo.");
+    if (!err?.yaReportado) reportError(err, "reportes.excel", "No se pudo generar el reporte. Intenta de nuevo.");
     return false;
   }
 }
