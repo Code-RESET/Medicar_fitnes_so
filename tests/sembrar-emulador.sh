@@ -1,20 +1,33 @@
 #!/usr/bin/env bash
-# Crea 2 usuarios de prueba en el EMULADOR (nunca en un proyecto real):
-#   admin@demo.test / demo1234  -> socio admin
-#   socio@demo.test / demo1234  -> socio normal
+# Crea en el EMULADOR (nunca en un proyecto real) 3 socios y su negocio:
+#   ana@demo.test / demo1234   -> Ana
+#   beto@demo.test / demo1234  -> Beto
+#   carla@demo.test / demo1234 -> Carla
+# y el documento negocios/medicar con los 3 uid en `miembros`.
+# Además crea intruso@demo.test (cuenta válida que NO es socio).
 # Requiere `npm run emulador` corriendo.
 set -euo pipefail
 AUTH="http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo"
 DB="http://127.0.0.1:8081/v1/projects/demo-medicar/databases/(default)/documents"
 
-crear() { # correo nombre rol
-  local uid
-  uid=$(curl -s -X POST "$AUTH" -H 'Content-Type: application/json' \
+crear_cuenta() { # correo -> imprime uid
+  curl -s -X POST "$AUTH" -H 'Content-Type: application/json' \
     -d "{\"email\":\"$1\",\"password\":\"demo1234\",\"returnSecureToken\":true}" \
-    | python3 -c "import sys,json;print(json.load(sys.stdin)['localId'])")
-  curl -s -X PATCH "$DB/socios/$uid" -H "Authorization: Bearer owner" -H 'Content-Type: application/json' \
-    -d "{\"fields\":{\"nombre\":{\"stringValue\":\"$2\"},\"rol\":{\"stringValue\":\"$3\"},\"activo\":{\"booleanValue\":true}}}" > /dev/null
-  echo "✓ $1 ($3) uid=$uid"
+    | python3 -c "import sys,json;print(json.load(sys.stdin)['localId'])"
 }
-crear admin@demo.test "Admin Demo" admin
-crear socio@demo.test "Socio Demo" socio
+
+A=$(crear_cuenta ana@demo.test)
+B=$(crear_cuenta beto@demo.test)
+C=$(crear_cuenta carla@demo.test)
+crear_cuenta intruso@demo.test > /dev/null
+
+curl -s -X PATCH "$DB/negocios/medicar" -H "Authorization: Bearer owner" -H 'Content-Type: application/json' -d "{
+  \"fields\": {
+    \"nombre\":   {\"stringValue\": \"Medicar\"},
+    \"miembros\": {\"arrayValue\": {\"values\": [{\"stringValue\": \"$A\"}, {\"stringValue\": \"$B\"}, {\"stringValue\": \"$C\"}]}},
+    \"nombres\":  {\"mapValue\": {\"fields\": {
+      \"$A\": {\"stringValue\": \"Ana\"}, \"$B\": {\"stringValue\": \"Beto\"}, \"$C\": {\"stringValue\": \"Carla\"}
+    }}}
+  }
+}" > /dev/null
+echo "✓ negocio 'medicar' con socios Ana ($A), Beto ($B), Carla ($C) + intruso@demo.test"

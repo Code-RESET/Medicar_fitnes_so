@@ -1,0 +1,118 @@
+// ============================================================
+// data/firestore-repo.js
+// Acceso a datos real vía Firestore — versión NEGOCIO COMPARTIDO.
+//
+// Antes (Medicar v1, una sola persona):  users/{uid}/ingresos
+// Ahora (3 socios, mismos datos):        negocios/{negocioId}/ingresos
+//
+// Analogía del taller: antes cada socio tenía su propio cajón con
+// llave; ahora hay UN solo cajón del negocio y la lista `miembros`
+// del documento negocios/{negocioId} dice quién tiene copia de la
+// llave. Las reglas (firestore.rules) revisan esa lista en el
+// servidor, no aquí.
+//
+// Además, cada registro nuevo se "firma" con quién lo capturó
+// (capturadoPor = uid, capturadoPorNombre = nombre visible), para
+// que en la lista se vea qué socio lo metió.
+// ============================================================
+
+import { db } from "../firebase-config.js";
+import {
+  collection,
+  doc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  getDocs,
+  orderBy,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { reportError } from "../utils/errors.js";
+
+// Busca el negocio al que pertenece este usuario. Devuelve
+// { id, nombre, nombres } o null si no es miembro de ninguno.
+// Las reglas solo dejan leer negocios donde el usuario está en
+// `miembros`, por eso la consulta DEBE llevar el mismo filtro
+// (Firestore rechaza consultas que podrían traer docs prohibidos).
+export async function findNegocioForUser(uid) {
+  const q = query(collection(db, "negocios"), where("miembros", "array-contains", uid));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  const data = d.data();
+  return { id: d.id, nombre: data.nombre || "", nombres: data.nombres || {} };
+}
+
+// Nombre que se muestra para un socio: el del mapa `nombres` del
+// negocio, o la parte del correo antes de la @ si no está.
+export function displayName(negocio, user) {
+  return (negocio?.nombres && negocio.nombres[user.uid]) || (user.email || "").split("@")[0] || "Socio";
+}
+
+function snapshotToRecords(snapshot) {
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// Sin un callback de error, onSnapshot falla en silencio: la lista se
+// queda vacía y se ve idéntica a "no hay registros". Con esto se avisa.
+function onSnapshotError(err) {
+  reportError(err, "firestore.onSnapshot", "No se pudieron cargar los datos. Revisa tu conexión.");
+}
+
+export function createFirestoreRepo(negocio, user) {
+  const negocioId = negocio.id;
+  const firma = () => ({
+    capturadoPor: user.uid,
+    capturadoPorNombre: displayName(negocio, user),
+    creadoEn: serverTimestamp(),
+  });
+  const colRef = (name) => collection(db, "negocios", negocioId, name);
+  const docRef = (name, id) => doc(db, "negocios", negocioId, name, id);
+
+  return {
+    isDemo: false,
+    negocioId,
+
+    subscribeIngresos(callback) {
+      const q = query(colRef("ingresos"), orderBy("fechaPercepcion", "desc"));
+      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), onSnapshotError);
+    },
+
+    subscribeEgresos(callback) {
+      const q = query(colRef("egresos"), orderBy("fechaVencimiento", "asc"));
+      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), onSnapshotError);
+    },
+
+    // Alta: se agrega la firma de quién capturó.
+    // Edición: NO se toca la firma (las reglas impiden cambiarla).
+    async addIngreso(data) {
+      await addDoc(colRef("ingresos"), { ...data, ...firma() });
+    },
+    async updateIngreso(id, data) {
+      await updateDoc(docRef("ingresos", id), data);
+    },
+    async deleteIngreso(id) {
+      await deleteDoc(docRef("ingresos", id));
+    },
+
+    async addEgreso(data) {
+      await addDoc(colRef("egresos"), { ...data, ...firma() });
+    },
+    async updateEgreso(id, data) {
+      await updateDoc(docRef("egresos", id), data);
+    },
+    async deleteEgreso(id) {
+      await deleteDoc(docRef("egresos", id));
+    },
+  };
+}
+
+// Guarda un reporte del aviso de errores silenciosos (utils/errors.js)
+// en negocios/{negocioId}/errores. Las reglas solo permiten CREAR
+// (nadie los edita ni borra desde la app) y exigen que uid sea el tuyo.
+export async function saveErrorRecord(negocioId, uid, registro) {
+  await addDoc(collection(db, "negocios", negocioId, "errores"), { ...registro, uid, fecha: serverTimestamp() });
+}

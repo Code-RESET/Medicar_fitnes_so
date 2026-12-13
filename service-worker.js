@@ -1,45 +1,54 @@
 // ============================================================
 // service-worker.js
-// Cache básico de los archivos estáticos del shell (cache-first).
-// Al agregar módulos nuevos, súmalos a CORE_ASSETS si quieres que
-// funcionen offline. Subir CACHE_VERSION cada vez que cambies
-// archivos base para forzar actualización en los teléfonos.
+// Cache básico del shell estático (cache-first). Firebase/Google
+// y Chart.js (CDN) siempre van a red directa: son SDKs que deben
+// estar al día y no tiene sentido cachearlos aquí.
+//
+// Sube CACHE_VERSION cada vez que cambies archivos base (css/js
+// del shell) para forzar la actualización en los teléfonos ya
+// instalados.
 // ============================================================
 
-const CACHE_VERSION = "medicar-gastos-v0.2.3";
+const CACHE_VERSION = "medicar-socios-v11";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/styles.css",
-  "./js/router.js",
+  "./css/tokens.css",
+  "./css/base.css",
+  "./css/components.css",
+  "./css/landing.css",
+  "./css/login.css",
+  "./css/app.css",
+  "./css/dashboard.css",
+  "./css/tables.css",
+  "./js/app.js",
   "./js/auth.js",
+  "./js/router.js",
+  "./js/state.js",
   "./js/firebase-config.js",
-  "./js/version.js",
-  "./js/utils/errores.js",
-  "./js/utils/html.js",
-  "./js/utils/dinero.js",
-  "./js/utils/fechas.js",
-  "./js/utils/agrupar.js",
-  "./js/utils/red.js",
-  "./js/data/socios.js",
-  "./js/data/catalogos.js",
-  "./js/data/gastos.js",
+  "./js/data/firestore-repo.js",
+  "./js/utils/format.js",
+  "./js/utils/icons.js",
+  "./js/utils/modal.js",
+  "./js/utils/toast.js",
+  "./js/utils/xlsx-export.js",
+  "./js/utils/theme.js",
+  "./js/utils/version.js",
+  "./js/utils/errors.js",
   "./js/modules/dashboard.js",
-  "./js/modules/gastos.js",
-  "./js/modules/mis-gastos.js",
-  "./js/modules/catalogos.js",
-  "./assets/logo.svg",
+  "./js/modules/ingresos.js",
+  "./js/modules/egresos.js",
+  "./assets/logo-mark.png",
+  "./assets/code-reset-badge.png",
   "./assets/icon-192.png",
-  "./assets/icon-512.png"
+  "./assets/icon-512.png",
+  "./assets/favicon-32.png",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    // cache: "reload" salta la caché HTTP del navegador (GitHub Pages manda
-    // max-age=600): sin esto, la versión nueva podía guardarse con JS viejos.
-    caches.open(CACHE_VERSION).then((cache) =>
-      cache.addAll(CORE_ASSETS.map((u) => new Request(u, { cache: "reload" }))))
+    caches.open(CACHE_VERSION).then((cache) => cache.addAll(CORE_ASSETS))
   );
   self.skipWaiting();
 });
@@ -47,20 +56,16 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
-      )
+      Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  // Solo se atienden GET del propio sitio. Firebase, Google y el SDK de gstatic
-  // van directo a la red. (Antes se filtraba por la palabra "firebase" en la URL
-  // y eso dejaba fuera de la caché a js/firebase-config.js: la app no abría sin red.)
-  const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.origin !== self.location.origin) {
+  const url = event.request.url;
+  // No cachear Firebase/Google ni Chart.js — siempre red directa.
+  if (url.includes("firebase") || url.includes("googleapis") || url.includes("gstatic") || url.includes("jsdelivr")) {
     return;
   }
 
