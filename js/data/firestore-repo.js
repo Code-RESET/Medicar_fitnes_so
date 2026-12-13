@@ -79,14 +79,22 @@ export function createFirestoreRepo(negocio, user) {
     isDemo: false,
     negocioId,
 
-    subscribeIngresos(callback) {
+    // onError opcional: quien necesite enterarse de la falla (ej. los
+    // reportes de Excel, para soltar el botón) la recibe además del aviso.
+    subscribeIngresos(callback, onError) {
       const q = query(colRef("ingresos"), orderBy("fechaPercepcion", "desc"));
-      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), onSnapshotError);
+      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), (err) => {
+        onSnapshotError(err);
+        onError?.(err);
+      });
     },
 
-    subscribeEgresos(callback) {
+    subscribeEgresos(callback, onError) {
       const q = query(colRef("egresos"), orderBy("fechaVencimiento", "asc"));
-      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), onSnapshotError);
+      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), (err) => {
+        onSnapshotError(err);
+        onError?.(err);
+      });
     },
 
     // Alta: se agrega la firma de quién capturó.

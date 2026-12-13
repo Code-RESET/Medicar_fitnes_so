@@ -230,7 +230,17 @@ async function startSharedSession(user) {
     enterApp(user, createFirestoreRepo(negocio, user), displayName(negocio, user));
   } catch (err) {
     reportError(err, "app.inicioSesion", "No se pudo abrir el negocio. Revisa tu conexión e intenta de nuevo.");
+    // Se cierra la sesión para que, al volver a entrar, Firebase dispare
+    // de nuevo onAuthStateChanged y se reintente buscar el negocio.
+    // (Sin esto, re-entrar con el mismo usuario no hacía nada.)
+    try {
+      const { logout } = await loadAuth();
+      await logout();
+    } catch (e) {
+      console.error("No se pudo cerrar la sesión tras el error:", e);
+    }
     showScreen("login");
+    showLoginAlert("No se pudo abrir el negocio. Revisa tu conexión y vuelve a entrar.");
   }
 }
 

@@ -9,7 +9,7 @@
 // instalados.
 // ============================================================
 
-const CACHE_VERSION = "medicar-socios-v13";
+const CACHE_VERSION = "medicar-socios-v14";
 const CORE_ASSETS = [
   "./",
   "./index.html",

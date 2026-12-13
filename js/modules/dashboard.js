@@ -188,14 +188,21 @@ export function renderDashboard(container, ctx) {
 
   // Lo que Angel pidió resolver: a fin de mes, cuánto puso cada socio
   // de su bolsa (con y sin comprobante) y cuánto salió de la caja.
+  // Solo cuenta lo PAGADO: un gasto "Pendiente" todavía no es dinero que
+  // alguien puso; se muestra aparte como "por pagar".
   function paintSocios() {
-    const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
+    const delMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
+    const egresosMes = delMes.filter((r) => r.estado === "Pagado");
+    const pendientesMes = delMes.filter((r) => r.estado !== "Pagado");
     const filas = [
       ...repo.socios().map((s) => ({ key: s.uid, nombre: s.nombre })),
       { key: "caja", nombre: "Caja del negocio" },
     ];
-    const sinDato = egresosMes.filter((r) => !r.pagadoPor);
-    if (sinDato.length) filas.push({ key: "", nombre: "Sin indicar quién pagó" });
+    // Lo que no cae en ninguna fila (sin dato, o un socio que ya salió del
+    // negocio) se agrupa aquí para que los porcentajes sumen 100 %.
+    const conocidos = new Set(filas.map((f) => f.key));
+    const sinDato = egresosMes.filter((r) => !conocidos.has(r.pagadoPor));
+    if (sinDato.length) filas.push({ key: "", nombre: "Otros / sin indicar" });
 
     const total = sum(egresosMes, "monto") || 1;
     sociosEl.innerHTML = filas
@@ -225,7 +232,10 @@ export function renderDashboard(container, ctx) {
           </div>
         </div>`;
       })
-      .join("");
+      .join("") +
+      (pendientesMes.length
+        ? `<p class="socio-sub" style="margin-top:10px;">Además hay ${pendientesMes.length} gasto${pendientesMes.length === 1 ? "" : "s"} por pagar (${formatCurrency(sum(pendientesMes, "monto"))}); no se cuentan hasta marcarlos como Pagado.</p>`
+        : "");
   }
 
   function paintMonthDependent() {

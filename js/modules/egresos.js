@@ -147,11 +147,11 @@ export function renderEgresos(container, ctx) {
         </div>
         <div class="field">
           <span class="field-label">Comprobante (foto del ticket o factura)</span>
-          <input type="file" id="f-foto" accept="image/*" capture="environment" hidden />
+          <input type="file" id="f-foto" accept="image/*" hidden />
           <div class="receipt-box">
             <img id="f-foto-preview" class="receipt-preview" alt="Comprobante" hidden />
             <div class="u-flex u-gap-2" style="flex-wrap:wrap;">
-              <button type="button" id="f-foto-btn" class="btn btn-secondary btn-sm">${icon("camera")} ${record?.tieneComprobante ? "Cambiar foto" : "Tomar foto"}</button>
+              <button type="button" id="f-foto-btn" class="btn btn-secondary btn-sm">${icon("camera")} ${record?.tieneComprobante ? "Cambiar foto" : "Tomar o elegir foto"}</button>
               ${record?.tieneComprobante ? `<button type="button" id="f-foto-ver" class="btn btn-secondary btn-sm">${icon("receipt")} Ver comprobante</button>` : ""}
             </div>
             <span class="field-hint" id="f-foto-status">${record?.tieneComprobante ? "Este gasto ya tiene comprobante." : "Sin comprobante todavía."}</span>
@@ -165,8 +165,8 @@ export function renderEgresos(container, ctx) {
         <label class="field">
           <span class="field-label">Estado</span>
           <div class="segmented" id="f-estado" style="width:100%;">
-            <button type="button" data-value="Pendiente" class="${!record || record.estado !== "Pagado" ? "active" : ""}" style="flex:1;">Pendiente</button>
-            <button type="button" data-value="Pagado" class="${record && record.estado === "Pagado" ? "active" : ""}" style="flex:1;">Pagado</button>
+            <button type="button" data-value="Pendiente" class="${record && record.estado !== "Pagado" ? "active" : ""}" style="flex:1;">Pendiente</button>
+            <button type="button" data-value="Pagado" class="${!record || record.estado === "Pagado" ? "active" : ""}" style="flex:1;">Pagado</button>
           </div>
         </label>
         <label class="field">
@@ -186,7 +186,9 @@ export function renderEgresos(container, ctx) {
       onMount(sheet, close) {
         sheet.querySelector("#modal-close").addEventListener("click", close);
 
-        let estadoValue = record && record.estado === "Pagado" ? "Pagado" : "Pendiente";
+        // Un gasto nuevo entra como "Pagado": lo normal es registrar dinero
+        // que ya salió. Para una cuenta por pagar, se toca "Pendiente".
+        let estadoValue = !record || record.estado === "Pagado" ? "Pagado" : "Pendiente";
         const estadoGroup = sheet.querySelector("#f-estado");
         estadoGroup.addEventListener("click", (e) => {
           const btn = e.target.closest("button[data-value]");
@@ -216,19 +218,28 @@ export function renderEgresos(container, ctx) {
           const file = fotoInput.files && fotoInput.files[0];
           if (!file) return;
           fotoStatus.textContent = "Preparando foto…";
-          fotoProcesando = comprimirFoto(file)
+          fotoInput.value = ""; // permite volver a elegir la misma foto
+          fotoDataUrl = null;   // mientras se procesa la nueva, no usar la anterior
+          const tarea = comprimirFoto(file)
             .then((url) => {
+              if (fotoProcesando !== tarea) return; // ya eligieron otra foto
               fotoDataUrl = url;
               fotoPreview.src = url;
               fotoPreview.hidden = false;
               fotoStatus.textContent = `Foto lista (${Math.round((url.length * 0.75) / 1024)} KB). Se guarda al tocar ${isEdit ? "Guardar" : "Agregar"}.`;
             })
             .catch((err) => {
+              if (fotoProcesando !== tarea) return;
               fotoDataUrl = null;
               fotoStatus.textContent = "No se pudo usar esa foto. Intenta con otra.";
               reportError(err, "egresos.foto", "No se pudo procesar la foto.");
             })
-            .finally(() => { fotoProcesando = null; });
+            .finally(() => {
+              // Solo se limpia si sigue siendo la última foto elegida
+              // (si eligieron otra mientras tanto, esa es la que manda).
+              if (fotoProcesando === tarea) fotoProcesando = null;
+            });
+          fotoProcesando = tarea;
         });
         sheet.querySelector("#f-foto-ver")?.addEventListener("click", async () => {
           fotoStatus.textContent = "Cargando comprobante…";
@@ -278,11 +289,14 @@ export function renderEgresos(container, ctx) {
             notas: sheet.querySelector("#f-notas").value.trim(),
             pagadoPor: pagadorValue,
           };
+          // Al editar se manda el valor actual: así también se pueden editar
+          // gastos guardados antes de que existiera este campo.
+          if (isEdit) data.tieneComprobante = Boolean(record.tieneComprobante);
           if (!data.gasto) return;
 
           submitting = true;
           try {
-            if (fotoProcesando) await fotoProcesando; // la foto aún se está comprimiendo
+            while (fotoProcesando) await fotoProcesando; // la foto aún se está comprimiendo
             if (isEdit) {
               await repo.updateEgreso(record.id, data, fotoDataUrl);
               showToast("Egreso actualizado", "success");

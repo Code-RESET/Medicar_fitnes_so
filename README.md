@@ -131,7 +131,7 @@ routing, sin tocar el resto de los módulos.
 - Confirmar que "Agregar a pantalla de inicio" funciona en Android e iOS
   (ícono, nombre y que abra en modo standalone sin la barra del navegador).
 - Correr las pruebas de reglas en el emulador (`cd tests && npm install && npm test`,
-  29 pruebas) y además probar en el Simulador de Firebase: una cuenta que NO esté
+  33 pruebas) y además probar en el Simulador de Firebase: una cuenta que NO esté
   en `miembros` debe recibir "denegado" al leer o escribir.
 - Revisar que `CACHE_VERSION` esté al día si se tocó algo del shell base.
 

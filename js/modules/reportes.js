@@ -43,7 +43,7 @@ export function renderReportes(container, ctx) {
       <div class="card report-card">
         <div class="report-body">
           <div class="report-head"><div class="report-icon">${icon("users")}</div><h3>Gastos por socio</h3></div>
-          <p class="text-dim">Solo lo que pagó una persona en el mes, con y sin comprobante.</p>
+          <p class="text-dim">Lo que pagó una persona en el mes (gastos marcados como Pagado), con y sin comprobante.</p>
           <div class="chip-group" id="rep-pagador"></div>
           <div class="report-figures" id="rep-socio-figs"></div>
           <button type="button" class="btn btn-primary btn-block" id="rep-socio-btn">${icon("download")} Descargar Excel</button>
@@ -84,7 +84,7 @@ export function renderReportes(container, ctx) {
     pagadorEl.innerHTML = opciones
       .map((o) => `<button type="button" class="chip ${o.value === pagador ? "active" : ""}" data-value="${o.value}">${escapeHtml(o.label)}</button>`)
       .join("");
-    const recs = egMes.filter((r) => r.pagadoPor === pagador);
+    const recs = egMes.filter((r) => r.pagadoPor === pagador && r.estado === "Pagado");
     const sinComp = recs.filter((r) => !r.tieneComprobante);
     $("#rep-socio-figs").innerHTML =
       figura("Pagó", formatCurrency(sum(recs))) +

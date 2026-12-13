@@ -243,6 +243,30 @@ test("el intruso no sube comprobantes", async () => {
   await assertFails(setDoc(doc(db("ivan"), "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "ivan", subidoEn: serverTimestamp() }));
 });
 
+test("no se puede borrar la foto sola si el gasto sigue diciendo 'con comprobante'", async () => {
+  const alta = altaConFoto("karen");
+  await alta.commit();
+  await assertFails(deleteDoc(doc(db("miguel"), "negocios/medicar/comprobantes", alta.id)));
+});
+
+test("no se pueden subir fotos huérfanas (sin gasto, o gasto sin marcar)", async () => {
+  const foto = { imagen: FOTO, subidoPor: "karen", subidoEn: serverTimestamp() };
+  await assertFails(setDoc(doc(db("karen"), "negocios/medicar/comprobantes/no-existe"), foto));
+  await assertFails(setDoc(doc(db("karen"), "negocios/medicar/comprobantes/e1"), foto)); // e1 tiene tieneComprobante:false
+});
+
+test("reporte de error con mensaje enorme se rechaza", async () => {
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/errores"), reporte("karen", { mensaje: "x".repeat(1001) })));
+});
+
+test("editar un gasto viejo (sin tieneComprobante) funciona si la app manda el campo", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const { tieneComprobante, ...viejo } = egreso("miguel");
+    await setDoc(doc(ctx.firestore(), "negocios/medicar/egresos/viejo"), viejo);
+  });
+  await assertSucceeds(updateDoc(doc(db("karen"), "negocios/medicar/egresos/viejo"), { monto: 10, tieneComprobante: false }));
+});
+
 test("borrar gasto borra también su comprobante (batch)", async () => {
   const alta = altaConFoto("karen");
   await alta.commit();

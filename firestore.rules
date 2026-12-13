@@ -63,6 +63,10 @@ service cloud.firestore {
         existsAfter(/databases/$(database)/documents/negocios/$(negocioId)/comprobantes/$(egresoId));
     }
 
+    function egresoPath(negocioId, egresoId) {
+      return /databases/$(database)/documents/negocios/$(negocioId)/egresos/$(egresoId);
+    }
+
     match /negocios/{negocioId} {
       // `resource.data.miembros` en vez de esMiembro(): ahorra una
       // lectura y permite la consulta "array-contains mi uid".
@@ -89,8 +93,17 @@ service cloud.firestore {
 
       // Foto del ticket/factura de un egreso (mismo id que el egreso).
       match /comprobantes/{egresoId} {
-        allow read, delete: if esMiembro(negocioId);
+        allow read: if esMiembro(negocioId);
+        // Borrar la foto solo junto con su gasto (o si el gasto ya no dice
+        // "con comprobante"): evita gastos marcados con foto que no existe.
+        allow delete: if esMiembro(negocioId) &&
+          (!existsAfter(egresoPath(negocioId, egresoId)) ||
+           getAfter(egresoPath(negocioId, egresoId)).data.tieneComprobante == false);
+        // Subir foto solo para un gasto que existe y queda "con comprobante"
+        // (evita fotos huérfanas de hasta 900 KB).
         allow create, update: if esMiembro(negocioId) &&
+          existsAfter(egresoPath(negocioId, egresoId)) &&
+          getAfter(egresoPath(negocioId, egresoId)).data.tieneComprobante == true &&
           request.resource.data.keys().hasOnly(['imagen', 'subidoPor', 'subidoEn']) &&
           request.resource.data.subidoPor == request.auth.uid &&
           request.resource.data.imagen is string &&
@@ -102,7 +115,10 @@ service cloud.firestore {
         allow read: if esMiembro(negocioId);
         allow create: if esMiembro(negocioId) &&
           request.resource.data.uid == request.auth.uid &&
-          request.resource.data.keys().hasOnly(['origen', 'mensaje', 'codigo', 'version', 'agente', 'uid', 'fecha']);
+          request.resource.data.keys().hasOnly(['origen', 'mensaje', 'codigo', 'version', 'agente', 'uid', 'fecha']) &&
+          request.resource.data.mensaje is string && request.resource.data.mensaje.size() <= 1000 &&
+          request.resource.data.origen is string && request.resource.data.origen.size() <= 100 &&
+          request.resource.data.agente is string && request.resource.data.agente.size() <= 300;
         allow update, delete: if false;
       }
     }

@@ -15,28 +15,31 @@ import { toDate, monthKey, monthLabel } from "./format.js";
 import { reportError } from "./errors.js";
 import { showToast } from "./toast.js";
 
+// Lee los datos UNA vez (se suscribe y se desuscribe al primer resultado).
+// Si Firestore falla o no responde en 20 s, la promesa se RECHAZA: así el
+// botón de descarga se libera y se avisa, en vez de quedarse girando.
 function snapshotOnce(subscribeFn) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let unsubscribe = null;
-    let readyToStop = false;
-    let resolved = false;
+    let done = false;
 
-    const stop = () => {
-      readyToStop = true;
-      unsubscribe?.();
+    const finish = (fn, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      fn(value);
+      // Puede llegar aquí antes de que subscribeFn regrese `unsubscribe`
+      // (callback síncrono): en ese caso se desuscribe justo después.
+      if (unsubscribe) unsubscribe();
     };
 
-    unsubscribe = subscribeFn((records) => {
-      if (resolved) return;
-      resolved = true;
-      resolve(records);
-      // Si subscribeFn llama a este callback de forma síncrona (antes de
-      // que termine de asignar `unsubscribe` arriba), esperamos a que esa
-      // asignación exista para no invocar undefined.
-      if (unsubscribe) stop();
-    });
+    const timer = setTimeout(() => finish(reject, new Error("Tiempo de espera agotado al leer los datos")), 20000);
 
-    if (resolved && !readyToStop) stop();
+    unsubscribe = subscribeFn(
+      (records) => finish(resolve, records),
+      (err) => finish(reject, err)
+    );
+    if (done) unsubscribe();
   });
 }
 
@@ -104,7 +107,7 @@ function buildSociosSheet(egresos, repo) {
   months.forEach((m) => {
     const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === m);
     pagadores.forEach((p) => {
-      const recs = egresosMes.filter((r) => r.pagadoPor === p);
+      const recs = egresosMes.filter((r) => r.pagadoPor === p && r.estado === "Pagado");
       if (!recs.length) return;
       const sinComp = recs.filter((r) => !r.tieneComprobante);
       rows.push({
@@ -172,11 +175,12 @@ function buildResumenSheet(month, ingresosMes, egresosMes, repo) {
     { Concepto: "Balance (ingresos − gastos)", Monto: sum(ingresosMes) - sum(egresosMes) },
     { Concepto: "Gastos sin comprobante", Monto: sum(egresosMes.filter((r) => !r.tieneComprobante)) },
     { Concepto: "", Monto: "" },
-    { Concepto: "¿Quién puso dinero?", Monto: "" },
+    { Concepto: "¿Quién puso dinero? (solo pagados)", Monto: "" },
     ...[...repo.socios().map((s) => s.uid), "caja"].map((p) => ({
       Concepto: repo.nombrePagador(p),
-      Monto: sum(egresosMes.filter((r) => r.pagadoPor === p)),
+      Monto: sum(egresosMes.filter((r) => r.pagadoPor === p && r.estado === "Pagado")),
     })),
+    { Concepto: "Gastos por pagar (pendientes)", Monto: sum(egresosMes.filter((r) => r.estado !== "Pagado")) },
   ];
   const sheet = window.XLSX.utils.json_to_sheet(rows);
   sheet["!cols"] = [{ wch: 34 }, { wch: 16 }];
@@ -205,12 +209,14 @@ export async function downloadMonthReport(repo, month, pagador = null) {
 
     if (pagador) {
       egresosMes = egresosMes.filter((r) => r.pagadoPor === pagador);
+      const pagados = egresosMes.filter((r) => r.estado === "Pagado");
       const nombre = repo.nombrePagador(pagador);
       window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.json_to_sheet([
-        { Concepto: `Pagado por ${nombre} en ${mesTexto}`, Monto: sum(egresosMes) },
-        { Concepto: "Con comprobante", Monto: sum(egresosMes.filter((r) => r.tieneComprobante)) },
-        { Concepto: "Sin comprobante", Monto: sum(egresosMes.filter((r) => !r.tieneComprobante)) },
-        { Concepto: "Número de gastos", Monto: egresosMes.length },
+        { Concepto: `Pagado por ${nombre} en ${mesTexto}`, Monto: sum(pagados) },
+        { Concepto: "Con comprobante", Monto: sum(pagados.filter((r) => r.tieneComprobante)) },
+        { Concepto: "Sin comprobante", Monto: sum(pagados.filter((r) => !r.tieneComprobante)) },
+        { Concepto: "Número de gastos pagados", Monto: pagados.length },
+        { Concepto: "Pendientes asignados (aún no pagados)", Monto: sum(egresosMes.filter((r) => r.estado !== "Pagado")) },
       ]), "Resumen");
       window.XLSX.utils.book_append_sheet(workbook, buildEgresosSheet(egresosMes, repo), "Gastos");
       archivo = `Medicar - Gastos de ${nombre} - ${mesTexto}.xlsx`;

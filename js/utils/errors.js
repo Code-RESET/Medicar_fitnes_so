@@ -22,22 +22,32 @@ const MAX_PENDING = 20; // evita crecer sin límite si un error se repite en buc
 
 export function setErrorSink(fn) {
   sink = fn;
+  // Al cerrar sesión (fn = null) se descarta la cola: si no, los errores
+  // de un socio se guardarían a nombre del siguiente que entre.
+  if (!fn) pending.length = 0;
   flush();
 }
 
+let flushing = false; // candado: un solo envío a la vez (evita duplicados/pérdidas)
+
 async function flush() {
-  if (!sink) return;
-  while (pending.length) {
-    const r = pending[0];
-    try {
-      await sink(r);
-      pending.shift();
-    } catch (e) {
-      // Último recurso: si ni el reporte se puede guardar (sin red),
-      // queda en la cola y se reintenta con el siguiente error.
-      console.error("No se pudo guardar el error:", e);
-      return;
+  if (!sink || flushing) return;
+  flushing = true;
+  try {
+    while (pending.length && sink) {
+      const r = pending[0];
+      try {
+        await sink(r);
+        pending.shift();
+      } catch (e) {
+        // Último recurso: si ni el reporte se puede guardar (sin red),
+        // queda en la cola y se reintenta con el siguiente error.
+        console.error("No se pudo guardar el error:", e);
+        return;
+      }
     }
+  } finally {
+    flushing = false;
   }
 }
 
