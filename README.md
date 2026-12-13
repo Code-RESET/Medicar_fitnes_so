@@ -30,7 +30,7 @@ Construida sobre [code-reset-boilerplate](https://github.com/Code-RESET/code-res
    - `nombre` (string): `Medicar`
    - `miembros` (array): los 3 UID del paso 3, cada uno como string
    - `nombres` (map): una entrada por socio, clave = UID, valor = nombre visible
-     (ej. `Ana`). Es el nombre que aparece en cada registro y en el menú.
+     (ej. `Karen`). Es el nombre que aparece en cada registro y en el menú.
 
    Para **dar de baja** a un socio, quita su UID de `miembros`: pierde el acceso
    de inmediato y sus registros se quedan. Para **agregar** uno, crea su cuenta
@@ -138,8 +138,8 @@ routing, sin tocar el resto de los módulos.
 ## Probar con 3 socios en el emulador (sin tocar Firebase real)
 
 1. `cd tests && npm install && npm run emulador` (déjalo corriendo).
-2. En otra terminal: `bash tests/sembrar-emulador.sh` → crea `ana@`, `beto@`,
-   `carla@demo.test` (contraseña `demo1234`), el negocio `medicar` y una cuenta
+2. En otra terminal: `bash tests/sembrar-emulador.sh` → crea `karen@`, `miguel@`,
+   `efren@demo.test` (contraseña `demo1234`), el negocio `medicar` y una cuenta
    `intruso@demo.test` que no es socio.
 3. Sirve la carpeta (`python3 -m http.server 8080`) y abre
    `http://localhost:8080/?emulador=1` en modo celular de las herramientas de

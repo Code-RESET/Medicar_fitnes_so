@@ -3,7 +3,7 @@
 // No toca ningún proyecto real (projectId "demo-*").
 // Correr:  cd tests && npm install && npm test
 //
-// Escenario: negocio "medicar" con 3 socios (ana, beto, carla) y un
+// Escenario: negocio "medicar" con 3 socios (karen, miguel, efren) y un
 // intruso con cuenta válida que NO es socio (ivan).
 // ============================================================
 
@@ -29,18 +29,18 @@ before(async () => {
 
 after(async () => { await env.cleanup(); });
 
-const SOCIOS = ["ana", "beto", "carla"];
+const SOCIOS = ["karen", "miguel", "efren"];
 
 beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, "negocios/medicar"), {
-      nombre: "Medicar", miembros: SOCIOS, nombres: { ana: "Ana", beto: "Beto", carla: "Carla" },
+      nombre: "Medicar", miembros: SOCIOS, nombres: { karen: "Karen", miguel: "Miguel", efren: "Efrén" },
     });
     await setDoc(doc(db, "negocios/otro"), { nombre: "Otro negocio", miembros: ["ivan"], nombres: {} });
-    await setDoc(doc(db, "negocios/medicar/ingresos/i1"), ingreso("ana"));
-    await setDoc(doc(db, "negocios/medicar/egresos/e1"), egreso("beto"));
+    await setDoc(doc(db, "negocios/medicar/ingresos/i1"), ingreso("karen"));
+    await setDoc(doc(db, "negocios/medicar/egresos/e1"), egreso("miguel"));
   });
 });
 
@@ -70,12 +70,12 @@ test("los 3 socios ven los mismos ingresos y egresos", async () => {
 });
 
 test("un socio encuentra su negocio con array-contains (lo que hace app.js)", async () => {
-  const snap = await assertSucceeds(getDocs(query(collection(db("carla"), "negocios"), where("miembros", "array-contains", "carla"))));
+  const snap = await assertSucceeds(getDocs(query(collection(db("efren"), "negocios"), where("miembros", "array-contains", "efren"))));
   if (snap.size !== 1 || snap.docs[0].id !== "medicar") throw new Error("debió encontrar solo 'medicar'");
 });
 
 test("consulta de negocios SIN filtro por mi uid se rechaza", async () => {
-  await assertFails(getDocs(collection(db("ana"), "negocios")));
+  await assertFails(getDocs(collection(db("karen"), "negocios")));
 });
 
 test("alguien con cuenta pero que no es socio NO ve nada", async () => {
@@ -90,27 +90,27 @@ test("sin sesión no se lee nada", async () => {
 });
 
 test("un socio de Medicar no ve otro negocio", async () => {
-  await assertFails(getDoc(doc(db("ana"), "negocios/otro")));
+  await assertFails(getDoc(doc(db("karen"), "negocios/otro")));
 });
 
 // ---------- Alta con firma ----------
 test("socio crea ingreso firmado por él mismo", async () => {
-  await assertSucceeds(addDoc(collection(db("carla"), "negocios/medicar/ingresos"), nuevo("carla")));
-  await assertSucceeds(addDoc(collection(db("carla"), "negocios/medicar/egresos"), { ...egreso("carla"), creadoEn: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(db("efren"), "negocios/medicar/ingresos"), nuevo("efren")));
+  await assertSucceeds(addDoc(collection(db("efren"), "negocios/medicar/egresos"), { ...egreso("efren"), creadoEn: serverTimestamp() }));
 });
 
 test("no se puede capturar a nombre de otro socio", async () => {
-  await assertFails(addDoc(collection(db("carla"), "negocios/medicar/ingresos"), nuevo("ana")));
+  await assertFails(addDoc(collection(db("efren"), "negocios/medicar/ingresos"), nuevo("karen")));
 });
 
 test("no se puede crear sin firma", async () => {
-  const { capturadoPor, ...sinFirma } = ingreso("ana");
-  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/ingresos"), sinFirma));
+  const { capturadoPor, ...sinFirma } = ingreso("karen");
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/ingresos"), sinFirma));
 });
 
 test("monto 0, negativo o texto se rechaza en el servidor", async () => {
   for (const monto of [0, -10, "500"]) {
-    await assertFails(addDoc(collection(db("ana"), "negocios/medicar/ingresos"), nuevo("ana", { monto })));
+    await assertFails(addDoc(collection(db("karen"), "negocios/medicar/ingresos"), nuevo("karen", { monto })));
   }
 });
 
@@ -120,18 +120,18 @@ test("el intruso no puede escribir", async () => {
 
 // ---------- Edición / borrado (mismo nivel para los 3) ----------
 test("cualquier socio edita y borra registros de otro (acceso igual)", async () => {
-  await assertSucceeds(updateDoc(doc(db("carla"), "negocios/medicar/ingresos/i1"), { monto: 650 }));
-  await assertSucceeds(updateDoc(doc(db("ana"), "negocios/medicar/egresos/e1"), { estado: "Pagado" }));
-  await assertSucceeds(deleteDoc(doc(db("carla"), "negocios/medicar/egresos/e1")));
+  await assertSucceeds(updateDoc(doc(db("efren"), "negocios/medicar/ingresos/i1"), { monto: 650 }));
+  await assertSucceeds(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { estado: "Pagado" }));
+  await assertSucceeds(deleteDoc(doc(db("efren"), "negocios/medicar/egresos/e1")));
 });
 
 test("la firma de quién capturó no se puede cambiar", async () => {
-  await assertFails(updateDoc(doc(db("beto"), "negocios/medicar/ingresos/i1"), { capturadoPor: "beto" }));
-  await assertFails(updateDoc(doc(db("beto"), "negocios/medicar/ingresos/i1"), { capturadoPorNombre: "Beto" }));
+  await assertFails(updateDoc(doc(db("miguel"), "negocios/medicar/ingresos/i1"), { capturadoPor: "miguel" }));
+  await assertFails(updateDoc(doc(db("miguel"), "negocios/medicar/ingresos/i1"), { capturadoPorNombre: "Miguel" }));
 });
 
 test("editar con monto inválido se rechaza", async () => {
-  await assertFails(updateDoc(doc(db("ana"), "negocios/medicar/ingresos/i1"), { monto: 0 }));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/ingresos/i1"), { monto: 0 }));
 });
 
 test("el intruso no edita ni borra", async () => {
@@ -141,17 +141,17 @@ test("el intruso no edita ni borra", async () => {
 
 // ---------- Documento del negocio ----------
 test("nadie puede agregarse como socio desde la app", async () => {
-  await assertFails(updateDoc(doc(db("ana"), "negocios/medicar"), { miembros: [...SOCIOS, "ivan"] }));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar"), { miembros: [...SOCIOS, "ivan"] }));
   await assertFails(updateDoc(doc(db("ivan"), "negocios/medicar"), { miembros: [...SOCIOS, "ivan"] }));
   await assertFails(setDoc(doc(db("ivan"), "negocios/nuevo"), { miembros: ["ivan"] }));
 });
 
 test("socio que sale (se quita de miembros) pierde acceso de inmediato", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await updateDoc(doc(ctx.firestore(), "negocios/medicar"), { miembros: ["ana", "beto"] });
+    await updateDoc(doc(ctx.firestore(), "negocios/medicar"), { miembros: ["karen", "miguel"] });
   });
-  await assertFails(getDocs(collection(db("carla"), "negocios/medicar/ingresos")));
-  await assertSucceeds(getDocs(collection(db("ana"), "negocios/medicar/ingresos")));
+  await assertFails(getDocs(collection(db("efren"), "negocios/medicar/ingresos")));
+  await assertSucceeds(getDocs(collection(db("karen"), "negocios/medicar/ingresos")));
 });
 
 // ---------- Aviso de errores ----------
@@ -160,21 +160,21 @@ const reporte = (uid, extra = {}) => ({
 });
 
 test("socio guarda reporte de error; no lo edita ni borra", async () => {
-  const ref = await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/errores"), reporte("ana")));
-  await assertFails(updateDoc(doc(db("ana"), ref.path), { mensaje: "x" }));
-  await assertFails(deleteDoc(doc(db("ana"), ref.path)));
+  const ref = await assertSucceeds(addDoc(collection(db("karen"), "negocios/medicar/errores"), reporte("karen")));
+  await assertFails(updateDoc(doc(db("karen"), ref.path), { mensaje: "x" }));
+  await assertFails(deleteDoc(doc(db("karen"), ref.path)));
 });
 
 test("reporte de error con uid ajeno, campos extra o de intruso se rechaza", async () => {
-  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/errores"), reporte("beto")));
-  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/errores"), reporte("ana", { extra: 1 })));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/errores"), reporte("miguel")));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/errores"), reporte("karen", { extra: 1 })));
   await assertFails(addDoc(collection(db("ivan"), "negocios/medicar/errores"), reporte("ivan")));
 });
 
 // ---------- Rutas viejas / no previstas ----------
 test("la ruta vieja users/{uid} de Medicar v1 queda cerrada", async () => {
-  await assertFails(setDoc(doc(db("ana"), "users/ana/ingresos/x"), ingreso("ana")));
-  await assertFails(getDoc(doc(db("ana"), "users/ana/ingresos/x")));
+  await assertFails(setDoc(doc(db("karen"), "users/karen/ingresos/x"), ingreso("karen")));
+  await assertFails(getDoc(doc(db("karen"), "users/karen/ingresos/x")));
 });
 
 // ---------- ¿Quién pagó? y comprobantes (v12) ----------
@@ -192,51 +192,51 @@ function altaConFoto(uid, extra = {}, foto = { imagen: FOTO, subidoPor: uid, sub
 }
 
 test("socio registra gasto pagado de su bolsa, de otro socio o de la caja", async () => {
-  await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "ana" })));
-  await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "beto" })));
-  await assertSucceeds(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "caja" })));
+  await assertSucceeds(addDoc(collection(db("karen"), "negocios/medicar/egresos"), nuevoEgreso("karen", { pagadoPor: "karen" })));
+  await assertSucceeds(addDoc(collection(db("karen"), "negocios/medicar/egresos"), nuevoEgreso("karen", { pagadoPor: "miguel" })));
+  await assertSucceeds(addDoc(collection(db("karen"), "negocios/medicar/egresos"), nuevoEgreso("karen", { pagadoPor: "caja" })));
 });
 
 test("pagador que no es socio, o sin pagador, se rechaza", async () => {
-  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { pagadoPor: "ivan" })));
-  const { pagadoPor, ...sin } = nuevoEgreso("ana");
-  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/egresos"), sin));
-  await assertFails(updateDoc(doc(db("ana"), "negocios/medicar/egresos/e1"), { pagadoPor: "ivan" }));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/egresos"), nuevoEgreso("karen", { pagadoPor: "ivan" })));
+  const { pagadoPor, ...sin } = nuevoEgreso("karen");
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/egresos"), sin));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { pagadoPor: "ivan" }));
 });
 
 test("gasto con comprobante se guarda junto con su foto; todos la pueden ver", async () => {
-  const alta = altaConFoto("beto");
+  const alta = altaConFoto("miguel");
   await assertSucceeds(alta.commit());
   for (const s of SOCIOS) await assertSucceeds(getDoc(doc(db(s), "negocios/medicar/comprobantes", alta.id)));
   await assertFails(getDoc(doc(db("ivan"), "negocios/medicar/comprobantes", alta.id)));
 });
 
 test("no se puede marcar 'con comprobante' sin subir la foto", async () => {
-  await assertFails(addDoc(collection(db("ana"), "negocios/medicar/egresos"), nuevoEgreso("ana", { tieneComprobante: true })));
-  await assertFails(updateDoc(doc(db("ana"), "negocios/medicar/egresos/e1"), { tieneComprobante: true }));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/egresos"), nuevoEgreso("karen", { tieneComprobante: true })));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { tieneComprobante: true }));
 });
 
 test("agregar comprobante después (editar) funciona en batch", async () => {
-  const d = db("carla");
+  const d = db("efren");
   const b = writeBatch(d);
   b.update(doc(d, "negocios/medicar/egresos/e1"), { tieneComprobante: true });
-  b.set(doc(d, "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "carla", subidoEn: serverTimestamp() });
+  b.set(doc(d, "negocios/medicar/comprobantes/e1"), { imagen: FOTO, subidoPor: "efren", subidoEn: serverTimestamp() });
   await assertSucceeds(b.commit());
 });
 
 test("foto que no es JPEG, muy grande, firmada por otro o con campos extra se rechaza", async () => {
   const malos = [
-    { imagen: "data:image/png;base64,AAAA", subidoPor: "ana", subidoEn: serverTimestamp() },
-    { imagen: "data:image/jpeg;base64," + "A".repeat(900001), subidoPor: "ana", subidoEn: serverTimestamp() },
-    { imagen: FOTO, subidoPor: "beto", subidoEn: serverTimestamp() },
-    { imagen: FOTO, subidoPor: "ana", subidoEn: serverTimestamp(), extra: 1 },
+    { imagen: "data:image/png;base64,AAAA", subidoPor: "karen", subidoEn: serverTimestamp() },
+    { imagen: "data:image/jpeg;base64," + "A".repeat(900001), subidoPor: "karen", subidoEn: serverTimestamp() },
+    { imagen: FOTO, subidoPor: "miguel", subidoEn: serverTimestamp() },
+    { imagen: FOTO, subidoPor: "karen", subidoEn: serverTimestamp(), extra: 1 },
   ];
-  for (const foto of malos) await assertFails(altaConFoto("ana", {}, foto).commit());
+  for (const foto of malos) await assertFails(altaConFoto("karen", {}, foto).commit());
 });
 
 test("foto grande pero válida (~700 000 caracteres, el máximo que genera la app) se acepta", async () => {
   const grande = "data:image/jpeg;base64," + "A".repeat(700000);
-  await assertSucceeds(altaConFoto("ana", {}, { imagen: grande, subidoPor: "ana", subidoEn: serverTimestamp() }).commit());
+  await assertSucceeds(altaConFoto("karen", {}, { imagen: grande, subidoPor: "karen", subidoEn: serverTimestamp() }).commit());
 });
 
 test("el intruso no sube comprobantes", async () => {
@@ -244,9 +244,9 @@ test("el intruso no sube comprobantes", async () => {
 });
 
 test("borrar gasto borra también su comprobante (batch)", async () => {
-  const alta = altaConFoto("ana");
+  const alta = altaConFoto("karen");
   await alta.commit();
-  const d = db("beto");
+  const d = db("miguel");
   const b = writeBatch(d);
   b.delete(doc(d, "negocios/medicar/egresos", alta.id));
   b.delete(doc(d, "negocios/medicar/comprobantes", alta.id));
