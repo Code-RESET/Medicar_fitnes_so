@@ -17,13 +17,15 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+// Proyecto de PRUEBA "Medicar-prueba" (medicar-13778), 2026-12-14.
+// Para entregar al cliente se cambia por el proyecto definitivo del negocio.
 const FIREBASE_CONFIG = {
-  apiKey: "TU_API_KEY",
-  authDomain: "TU_PROYECTO.firebaseapp.com",
-  projectId: "TU_PROYECTO",
-  storageBucket: "TU_PROYECTO.firebasestorage.app",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:xxxxxxxxxxxxxxxx",
+  apiKey: "AIzaSyC-xxeswK3-ryzoGcxAtHCCLj6BZt5bAxA",
+  authDomain: "medicar-13778.firebaseapp.com",
+  projectId: "medicar-13778",
+  storageBucket: "medicar-13778.firebasestorage.app",
+  messagingSenderId: "439688453980",
+  appId: "1:439688453980:web:e810b018639480bbb56b99",
 };
 
 // MODO EMULADOR: abrir http://localhost:8080/?emulador=1 con
