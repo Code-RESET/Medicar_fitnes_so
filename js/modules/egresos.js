@@ -13,6 +13,9 @@ import { icon } from "../utils/icons.js";
 import { openModal } from "../utils/modal.js";
 import { reportError } from "../utils/errors.js";
 import { showToast } from "../utils/toast.js";
+
+// v17: sin red el cambio queda guardado en el teléfono (data/cola-offline.js).
+const SIN_SENAL = "Guardado en el teléfono: se subirá solo cuando regrese la señal.";
 import { comprimirFoto } from "../utils/image.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
 import { suscribirPorMes } from "../utils/month-sub.js";
@@ -320,11 +323,11 @@ export function renderEgresos(container, ctx) {
           try {
             while (fotoProcesando) await fotoProcesando; // la foto aún se está comprimiendo
             if (isEdit) {
-              await repo.updateEgreso(record.id, data, fotoDataUrl);
-              showToast("Egreso actualizado", "success");
+              const r = await repo.updateEgreso(record.id, data, fotoDataUrl);
+              showToast(r === "en-cola" ? SIN_SENAL : "Egreso actualizado", "success");
             } else {
-              await repo.addEgreso(data, fotoDataUrl);
-              showToast(fotoDataUrl ? "Egreso agregado con comprobante" : "Egreso agregado (sin comprobante)", "success");
+              const r = await repo.addEgreso(data, fotoDataUrl);
+              showToast(r === "en-cola" ? SIN_SENAL : fotoDataUrl ? "Egreso agregado con comprobante" : "Egreso agregado (sin comprobante)", "success");
             }
             close();
           } catch (err) {
@@ -337,8 +340,8 @@ export function renderEgresos(container, ctx) {
         deleteBtn?.addEventListener("click", async () => {
           if (!confirm("¿Eliminar este egreso? Esta acción no se puede deshacer.")) return;
           try {
-            await repo.deleteEgreso(record.id, record);
-            showToast("Egreso eliminado", "success");
+            const r = await repo.deleteEgreso(record.id, record);
+            showToast(r === "en-cola" ? SIN_SENAL : "Egreso eliminado", "success");
             close();
           } catch (err) {
             reportError(err, "egresos.eliminar", "No se pudo eliminar. Intenta de nuevo.");

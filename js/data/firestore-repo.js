@@ -25,6 +25,7 @@ import {
   query,
   where,
   getDocsFromServer,
+  getDocsFromCache,
   getDoc,
   writeBatch,
   orderBy,
@@ -33,6 +34,7 @@ import {
 import { reportError } from "../utils/errors.js";
 import { anotarEnBatch, escucharHistorial } from "./historial.js";
 import { escucharCierre, cerrarMes, reabrirMes } from "./cierres.js";
+import { enviar } from "./cola-offline.js";
 
 // Busca el negocio al que pertenece este usuario. Devuelve
 // { id, nombre, nombres } o null si no es miembro de ninguno.
@@ -42,9 +44,19 @@ import { escucharCierre, cerrarMes, reabrirMes } from "./cierres.js";
 export async function findNegocioForUser(uid) {
   const q = query(collection(db, "negocios"), where("miembros", "array-contains", uid));
   // FromServer: sin red, getDocs() puede responder "vacío" desde caché y
-  // la app concluiría que no es socio (y le cerraría la sesión). Así, sin
-  // red se lanza un error y app.js ofrece "Reintentar".
-  const snap = await getDocsFromServer(q);
+  // la app concluiría que no es socio (y le cerraría la sesión).
+  // v17: sin red se usa la copia del teléfono SOLO si trae el negocio
+  // (ya entró antes en este teléfono). Si la copia está vacía se lanza el
+  // error original y app.js ofrece "Reintentar" (nunca cierra sesión).
+  let snap;
+  try {
+    snap = await getDocsFromServer(q);
+  } catch (err) {
+    if (err?.code === "permission-denied") throw err;
+    const copia = await getDocsFromCache(q).catch(() => null);
+    if (!copia || copia.empty) throw err;
+    snap = copia;
+  }
   if (snap.empty) return null;
   const d = snap.docs[0];
   const data = d.data();
@@ -80,12 +92,13 @@ export function createFirestoreRepo(negocio, user) {
   const fotoDoc = (imagen) => ({ imagen, subidoPor: user.uid, subidoEn: serverTimestamp() });
   // Quién hace el cambio (para el historial y los cierres).
   const quien = { negocioId, uid: user.uid, nombre: displayName(negocio, user) };
-  const anotar = (batch, accion, coleccion, docId, registro) =>
-    anotarEnBatch(batch, quien, {
-      accion, coleccion, docId,
-      descripcion: registro?.gasto || registro?.concepto || "",
-      monto: registro?.monto,
-    });
+  // Anota el historial en el batch y lo envía con cola-offline.js.
+  // Regresa "subido" o "en-cola" (sin señal: se sube al regresar).
+  const anotarYEnviar = (batch, accion, coleccion, docId, registro) => {
+    const descripcion = registro?.gasto || registro?.concepto || "";
+    const historialId = anotarEnBatch(batch, quien, { accion, coleccion, docId, descripcion, monto: registro?.monto });
+    return enviar(batch, { historialId, accion, descripcion });
+  };
 
   return {
     isDemo: false,
@@ -122,20 +135,17 @@ export function createFirestoreRepo(negocio, user) {
       const ref = doc(colRef("ingresos"));
       const batch = writeBatch(db);
       batch.set(ref, { ...data, ...firma() });
-      anotar(batch, "crear", "ingresos", ref.id, data);
-      await batch.commit();
+      return anotarYEnviar(batch, "crear", "ingresos", ref.id, data);
     },
     async updateIngreso(id, data) {
       const batch = writeBatch(db);
       batch.update(docRef("ingresos", id), data);
-      anotar(batch, "editar", "ingresos", id, data);
-      await batch.commit();
+      return anotarYEnviar(batch, "editar", "ingresos", id, data);
     },
     async deleteIngreso(id, registro) {
       const batch = writeBatch(db);
       batch.delete(docRef("ingresos", id));
-      anotar(batch, "borrar", "ingresos", id, registro);
-      await batch.commit();
+      return anotarYEnviar(batch, "borrar", "ingresos", id, registro);
     },
 
     // "¿Quién pagó?": "caja" = dinero del negocio; si no, uid del socio.
@@ -163,22 +173,19 @@ export function createFirestoreRepo(negocio, user) {
       const batch = writeBatch(db);
       batch.set(ref, { ...data, tieneComprobante: Boolean(fotoDataUrl), ...firma() });
       if (fotoDataUrl) batch.set(docRef("comprobantes", ref.id), fotoDoc(fotoDataUrl));
-      anotar(batch, "crear", "egresos", ref.id, data);
-      await batch.commit();
+      return anotarYEnviar(batch, "crear", "egresos", ref.id, data);
     },
     async updateEgreso(id, data, fotoDataUrl = null) {
       const batch = writeBatch(db);
       batch.update(docRef("egresos", id), fotoDataUrl ? { ...data, tieneComprobante: true } : data);
       if (fotoDataUrl) batch.set(docRef("comprobantes", id), fotoDoc(fotoDataUrl));
-      anotar(batch, "editar", "egresos", id, data);
-      await batch.commit();
+      return anotarYEnviar(batch, "editar", "egresos", id, data);
     },
     async deleteEgreso(id, registro) {
       const batch = writeBatch(db);
       batch.delete(docRef("egresos", id));
       batch.delete(docRef("comprobantes", id));
-      anotar(batch, "borrar", "egresos", id, registro);
-      await batch.commit();
+      return anotarYEnviar(batch, "borrar", "egresos", id, registro);
     },
     // ----- Cierre de mes e historial (archivos propios en data/) -----
     escucharCierre: (mes, cb, onErr) => escucharCierre(negocioId, mes, cb, onErr || onSnapshotError),

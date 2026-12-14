@@ -10,6 +10,9 @@ import { icon } from "../utils/icons.js";
 import { openModal } from "../utils/modal.js";
 import { reportError } from "../utils/errors.js";
 import { showToast } from "../utils/toast.js";
+
+// v17: sin red el cambio queda guardado en el teléfono (data/cola-offline.js).
+const SIN_SENAL = "Guardado en el teléfono: se subirá solo cuando regrese la señal.";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
 import { suscribirPorMes } from "../utils/month-sub.js";
 import { pintarPaginado } from "../utils/paginar.js";
@@ -170,11 +173,11 @@ export function renderIngresos(container, ctx) {
           submitting = true;
           try {
             if (isEdit) {
-              await repo.updateIngreso(record.id, data);
-              showToast("Ingreso actualizado", "success");
+              const r = await repo.updateIngreso(record.id, data);
+              showToast(r === "en-cola" ? SIN_SENAL : "Ingreso actualizado", "success");
             } else {
-              await repo.addIngreso(data);
-              showToast("Ingreso agregado", "success");
+              const r = await repo.addIngreso(data);
+              showToast(r === "en-cola" ? SIN_SENAL : "Ingreso agregado", "success");
             }
             close();
           } catch (err) {
@@ -187,8 +190,8 @@ export function renderIngresos(container, ctx) {
         deleteBtn?.addEventListener("click", async () => {
           if (!confirm("¿Eliminar este ingreso? Esta acción no se puede deshacer.")) return;
           try {
-            await repo.deleteIngreso(record.id, record);
-            showToast("Ingreso eliminado", "success");
+            const r = await repo.deleteIngreso(record.id, record);
+            showToast(r === "en-cola" ? SIN_SENAL : "Ingreso eliminado", "success");
             close();
           } catch (err) {
             reportError(err, "ingresos.eliminar", "No se pudo eliminar. Intenta de nuevo.");

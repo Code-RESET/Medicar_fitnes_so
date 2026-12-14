@@ -34,6 +34,7 @@ export function anotarEnBatch(batch, quien, que) {
     nombre: String(quien.nombre || "").slice(0, 60),
     fecha: serverTimestamp(),
   });
+  return ref.id; // v17: cola-offline.js lo usa para saber si el cambio subió
 }
 
 /**

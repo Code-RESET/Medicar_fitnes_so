@@ -420,3 +420,36 @@
 .historial-icono.h-editar { background: rgba(10, 132, 255, 0.14); color: var(--accent); }
 .historial-icono.h-borrar { background: rgba(255, 69, 58, 0.14); color: var(--danger); }
 .historial-icono.h-cierre { background: rgba(255, 138, 61, 0.16); color: var(--accent-2); }
+
+/* ---------- v17: indicador "Sin conexión / por subir" ---------- */
+.estado-red {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  /* debajo del encabezado del celular, para no tapar logo ni menú */
+  top: calc(env(safe-area-inset-top, 0px) + 80px);
+  white-space: nowrap;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 14px;
+  border-radius: 100px;
+  background: #3a3a3c;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+.estado-red svg { width: 16px; height: 16px; flex-shrink: 0; }
+.estado-red.subiendo { background: var(--accent); }
+.estado-red.subiendo svg { animation: estado-red-gira 1.2s linear infinite; }
+@keyframes estado-red-gira { to { transform: rotate(360deg); } }
+@media (min-width: 900px) {
+  .estado-red { top: 14px; } /* en PC no hay encabezado arriba */
+}
+
+/* v17: aviso fijo (se cierra al tocarlo) */
+.toast.toast-fijo { pointer-events: auto; cursor: pointer; }

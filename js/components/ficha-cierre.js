@@ -33,6 +33,12 @@ export function montarFichaCierre(el, repo) {
     const btn = e.target.closest("button[data-accion]");
     if (!btn || ocupado) return;
     const cerrar = btn.dataset.accion === "cerrar";
+    // v17: cerrar/reabrir es un acuerdo entre socios; se hace con internet
+    // para que todos lo vean al momento (no se deja "en cola").
+    if (!navigator.onLine) {
+      showToast(`Necesitas internet para ${cerrar ? "cerrar" : "reabrir"} el mes.`, "error");
+      return;
+    }
     const pregunta = cerrar
       ? `¿Cerrar ${monthLabel(mes)}? Nadie podrá agregar, editar ni borrar gastos de ese mes hasta que alguien lo reabra.`
       : `¿Reabrir ${monthLabel(mes)}? Se podrá volver a editar. Quedará registrado en el Historial.`;

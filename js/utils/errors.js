@@ -61,11 +61,12 @@ async function flush() {
  * Reporta un error: lo muestra al usuario y lo guarda.
  * @param {unknown} err  el error atrapado
  * @param {string} origen  dónde pasó, ej. "ingresos.guardar"
- * @param {string} [userMessage]  texto amigable para la pantalla
+ * @param {string|null} [userMessage]  texto amigable para la pantalla
+ *        (null = no mostrar nada; quien llama ya avisó a su manera)
  */
 export function reportError(err, origen, userMessage) {
   console.error(`[${origen}]`, err);
-  showToast(userMessage || "Algo salió mal. Si se repite, avisa a soporte.", "error");
+  if (userMessage !== null) showToast(userMessage || "Algo salió mal. Si se repite, avisa a soporte.", "error");
   if (pending.length < MAX_PENDING) {
     pending.push({
       origen: String(origen).slice(0, 100),

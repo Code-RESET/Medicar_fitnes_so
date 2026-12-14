@@ -9,7 +9,7 @@
 // instalados.
 // ============================================================
 
-const CACHE_VERSION = "medicar-socios-v16";
+const CACHE_VERSION = "medicar-socios-v17";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -52,6 +52,8 @@ const CORE_ASSETS = [
   "./js/components/por-vencer.js",
   "./js/components/aviso-cierre.js",
   "./js/components/ficha-cierre.js",
+  "./js/components/estado-red.js",
+  "./js/data/cola-offline.js",
   "./assets/logo-mark.png",
   "./assets/code-reset-badge.png",
   "./assets/icon-192.png",
@@ -59,9 +61,41 @@ const CORE_ASSETS = [
   "./assets/favicon-32.png",
 ];
 
+// v17: para abrir la app SIN señal también hacen falta los SDK de
+// Firebase, Chart.js y SheetJS. Son URLs con versión fija (10.12.2,
+// 4.4.4, 0.18.5): su contenido nunca cambia, así que se guardan la
+// primera vez que se descargan (cache-first). Lo demás de Google
+// (Firestore, Auth: googleapis.com) va SIEMPRE directo a la red.
+const CDN_FIJO = [
+  "https://www.gstatic.com/firebasejs/10.12.2/",
+  "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/",
+  "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/",
+];
+const CACHE_CDN = "medicar-cdn-v1";
+// Se descargan al instalar: en la PRIMERA visita la página carga estos
+// archivos antes de que el service worker tome el control, así que sin
+// esto no quedarían guardados hasta la segunda visita con señal.
+const CDN_PRECACHE = [
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js",
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js",
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js",
+  "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+];
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(CORE_ASSETS))
+    Promise.all([
+      caches.open(CACHE_VERSION).then((cache) => cache.addAll(CORE_ASSETS)),
+      // Si un CDN falla, la instalación NO se cae: se guardará al usarse.
+      caches.open(CACHE_CDN).then((cache) =>
+        Promise.allSettled(CDN_PRECACHE.map(async (url) => {
+          if (await cache.match(url)) return;
+          const res = await fetch(url, { mode: "cors" });
+          if (res.ok) await cache.put(url, res);
+        }))
+      ),
+    ])
   );
   self.skipWaiting();
 });
@@ -69,20 +103,38 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_VERSION && k !== CACHE_CDN).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
+
+
 self.addEventListener("fetch", (event) => {
   const url = event.request.url;
-  // No cachear Firebase/Google ni Chart.js — siempre red directa.
+  if (event.request.method !== "GET") return;
+
+  if (CDN_FIJO.some((p) => url.startsWith(p))) {
+    event.respondWith(
+      caches.open(CACHE_CDN).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        const res = await fetch(event.request);
+        if (res.ok || res.type === "opaque") cache.put(event.request, res.clone());
+        return res;
+      })
+    );
+    return;
+  }
+  // Firebase/Google (datos y login): siempre red directa.
   if (url.includes("firebase") || url.includes("googleapis") || url.includes("gstatic") || url.includes("jsdelivr")) {
     return;
   }
 
+  // Al abrir la app (navegación) se ignora ?emulador=1 u otros parámetros.
+  const opciones = event.request.mode === "navigate" ? { ignoreSearch: true } : undefined;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    caches.match(event.request, opciones).then((cached) => cached || fetch(event.request))
   );
 });

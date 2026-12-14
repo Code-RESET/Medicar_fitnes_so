@@ -196,3 +196,20 @@ revisarlos en Firebase Console).
 - **PC**: se quitó el bloqueo "solo celular". En ≥ 900 px se ve la barra lateral.
 - Hojas modales se cierran al cambiar de pantalla (botón "atrás").
 
+## v17: captura sin internet
+
+- `firebase-config.js`: `initializeFirestore` con `persistentLocalCache` (IndexedDB,
+  varias pestañas). Si el navegador no permite IndexedDB, sigue en memoria.
+- `data/cola-offline.js`: los cambios se envían con `enviar(batch, info)`. Si el
+  servidor no responde en 2.5 s (o no hay red) regresa `"en-cola"` y la pantalla
+  avisa "se subirá al volver la señal". Si al subir se RECHAZA (mes cerrado
+  mientras tanto) sale un aviso rojo fijo con el nombre del gasto. Pendientes en
+  `localStorage` ("medicar-por-subir"); al abrir la app se revisan contra el
+  servidor por el id del renglón de historial del mismo batch.
+- `components/estado-red.js`: pastilla "Sin conexión · N por subir" / "Subiendo…".
+- `findNegocioForUser`: sin red usa la copia local si existe (nunca cierra sesión
+  por falta de red).
+- Service worker: precarga y guarda los SDK con versión fija (Firebase 10.12.2,
+  Chart.js 4.4.4, SheetJS 0.18.5) en `medicar-cdn-v1`, para abrir la app sin red.
+- Cerrar/reabrir mes exige red. Cerrar sesión con pendientes pide confirmación.
+

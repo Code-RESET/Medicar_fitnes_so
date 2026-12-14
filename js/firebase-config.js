@@ -13,7 +13,9 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const FIREBASE_CONFIG = {
   apiKey: "TU_API_KEY",
@@ -41,7 +43,14 @@ if (navigator.storage && navigator.storage.persist) {
 }
 
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// v17: caché offline. Firestore guarda en el teléfono (IndexedDB) lo que
+// ya se descargó y los cambios hechos sin señal; los sube solo al volver
+// la red. MultipleTab: funciona aunque la app esté abierta en 2 pestañas.
+// Si el navegador no permite IndexedDB (p. ej. modo incógnito), Firebase
+// sigue funcionando solo con memoria (sin captura offline).
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
 
 if (USAR_EMULADOR) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });

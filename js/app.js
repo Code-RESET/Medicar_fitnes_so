@@ -163,6 +163,11 @@ document.getElementById("login-back")?.addEventListener("click", (e) => {
 
 // ---------- Logout ----------
 async function handleLogout() {
+  // v17: lo guardado sin señal se sube con la sesión abierta. Si sale
+  // ahora, se queda en el teléfono hasta que vuelva a entrar.
+  const { porSubir } = await import("./data/cola-offline.js");
+  const n = porSubir();
+  if (n && !confirm(`Tienes ${n} cambio${n === 1 ? "" : "s"} sin subir por falta de señal. Si cierras sesión no se subirán hasta que vuelvas a entrar. ¿Cerrar sesión de todos modos?`)) return;
   const { logout } = await loadAuth();
   await logout();
 }
@@ -278,6 +283,9 @@ function enterApp(user, repo, name) {
   paintUser(user, name);
   showScreen("app");
   initRouter({ user, repo });
+  // v17: indicador de red y revisión de lo que quedó sin subir.
+  import("./components/estado-red.js").then((m) => m.montarEstadoRed());
+  import("./data/cola-offline.js").then((m) => m.revisarPendientesAnteriores(repo.negocioId));
 }
 
 // ---------- Arranque ----------
