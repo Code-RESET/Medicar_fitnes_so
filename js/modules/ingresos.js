@@ -11,6 +11,9 @@ import { openModal } from "../utils/modal.js";
 import { reportError } from "../utils/errors.js";
 import { showToast } from "../utils/toast.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
+import { suscribirPorMes } from "../utils/month-sub.js";
+import { pintarPaginado } from "../utils/paginar.js";
+import { montarAvisoCierre } from "../components/aviso-cierre.js";
 
 const CATEGORIAS = ["Honorarios", "Sueldo", "Renta", "Otro"];
 const FORMAS = ["Efectivo", "Depósito", "Transferencia"];
@@ -19,6 +22,8 @@ export function renderIngresos(container, ctx) {
   const { repo } = ctx;
   let allRecords = [];
   let duplicating = false;
+  let cerrado = false; // mes visible cerrado (components/aviso-cierre.js)
+  let paginas = { paginas: 1 }; // "Ver más" (utils/paginar.js)
 
   container.innerHTML = `
     <div class="view-header">
@@ -32,6 +37,7 @@ export function renderIngresos(container, ctx) {
     <div class="list-toolbar">
       <button type="button" id="ing-duplicate" class="btn btn-secondary btn-sm">${icon("copy")} Duplicar mes anterior</button>
     </div>
+    <div id="ing-cierre" hidden></div>
     <div id="ing-list" class="record-list stagger"></div>
     <button type="button" class="fab" id="ing-fab" aria-label="Agregar ingreso">${icon("plus")}</button>
   `;
@@ -57,9 +63,7 @@ export function renderIngresos(container, ctx) {
       return;
     }
 
-    listEl.innerHTML = records
-      .map(
-        (r) => `
+    pintarPaginado(listEl, records, (r) => `
       <div class="record-row card-solid" data-id="${r.id}">
         <div class="record-main">
           <div class="record-title">${escapeHtml(r.concepto)}</div>
@@ -73,8 +77,7 @@ export function renderIngresos(container, ctx) {
         <div class="record-amount income">+${formatCurrency(r.monto)}</div>
         <span class="record-chevron">${icon("chevronRight")}</span>
       </div>`
-      )
-      .join("");
+      , { estado: paginas });
   }
 
   function openForm(record) {
@@ -83,7 +86,7 @@ export function renderIngresos(container, ctx) {
 
     const html = `
       <div class="modal-header">
-        <h3 class="modal-title">${isEdit ? "Editar ingreso" : "Nuevo ingreso"}</h3>
+        <h3 class="modal-title">${cerrado ? "Ver ingreso (mes cerrado)" : isEdit ? "Editar ingreso" : "Nuevo ingreso"}</h3>
         <button type="button" class="btn-icon" id="modal-close" aria-label="Cerrar">${icon("close")}</button>
       </div>
       <form id="ing-form" novalidate>
@@ -116,15 +119,20 @@ export function renderIngresos(container, ctx) {
           <textarea id="f-notas" rows="2">${record ? escapeHtml(record.notas || "") : ""}</textarea>
         </label>
 
-        <div class="modal-actions">
+        ${cerrado
+          ? `<p class="aviso-cierre">${icon("lock")}<span>El mes está cerrado: solo puedes consultar este ingreso.</span></p>`
+          : `<div class="modal-actions">
           ${isEdit ? `<button type="button" id="f-delete" class="btn btn-danger">${icon("trash")} Eliminar</button>` : ""}
           <button type="submit" class="btn btn-primary">${isEdit ? "Guardar" : "Agregar"}</button>
-        </div>
+        </div>`}
       </form>
     `;
 
     openModal(html, {
       onMount(sheet, close) {
+        // v16: mes cerrado = solo lectura. Se bloquean los campos para que no
+        // parezca que se puede editar (el servidor igual lo rechazaría).
+        if (cerrado) sheet.querySelectorAll("input, textarea, select, .chip-group button, .segmented button").forEach((el) => { el.disabled = true; });
         sheet.querySelector("#modal-close").addEventListener("click", close);
         const form = sheet.querySelector("#ing-form");
 
@@ -179,7 +187,7 @@ export function renderIngresos(container, ctx) {
         deleteBtn?.addEventListener("click", async () => {
           if (!confirm("¿Eliminar este ingreso? Esta acción no se puede deshacer.")) return;
           try {
-            await repo.deleteIngreso(record.id);
+            await repo.deleteIngreso(record.id, record);
             showToast("Ingreso eliminado", "success");
             close();
           } catch (err) {
@@ -246,20 +254,29 @@ export function renderIngresos(container, ctx) {
     setActiveMonth(shiftMonthKey(appState.activeMonth, 1));
   });
 
-  const unsubscribeRepo = repo.subscribeIngresos((records) => {
+  // Mes visible + el anterior (lo usa "Duplicar mes anterior").
+  const unsubscribeRepo = suscribirPorMes(repo.subscribeIngresos, 1, (records) => {
     allRecords = records;
     paintList();
   });
   const unsubscribeState = onStateChange(() => {
+    paginas = { paginas: 1 };
     paintMonthLabel();
     paintList();
   });
 
   paintMonthLabel();
 
+  const unsubscribeCierre = montarAvisoCierre(container.querySelector("#ing-cierre"), repo, (estaCerrado) => {
+    cerrado = estaCerrado;
+    container.querySelector("#ing-fab").hidden = cerrado;
+    duplicateBtn.hidden = cerrado;
+  });
+
   return () => {
     unsubscribeRepo();
     unsubscribeState();
+    unsubscribeCierre();
   };
 }
 

@@ -19,6 +19,7 @@ export function openModal(innerHtml, { onMount } = {}) {
   function close() {
     backdrop.removeEventListener("click", onBackdropClick);
     document.removeEventListener("keydown", onKeydown);
+    window.removeEventListener("hashchange", close);
     backdrop.remove();
   }
 
@@ -31,6 +32,9 @@ export function openModal(innerHtml, { onMount } = {}) {
 
   backdrop.addEventListener("click", onBackdropClick);
   document.addEventListener("keydown", onKeydown);
+  // v16: si cambia la pantalla (menú, botón "atrás" del celular) la hoja
+  // se cierra; antes se quedaba encima de la pantalla nueva y la tapaba.
+  window.addEventListener("hashchange", close);
 
   const sheet = backdrop.querySelector(".modal-sheet");
   if (onMount) onMount(sheet, close);

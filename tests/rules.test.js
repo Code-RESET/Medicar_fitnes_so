@@ -276,3 +276,82 @@ test("borrar gasto borra también su comprobante (batch)", async () => {
   b.delete(doc(d, "negocios/medicar/comprobantes", alta.id));
   await assertSucceeds(b.commit());
 });
+
+// ---------- Cierre de mes e historial (v16) ----------
+// Los datos base (i1, e1) tienen fecha de diciembre 2026.
+async function cerrar(mes, uid = "karen") {
+  await setDoc(doc(db(uid), "negocios/medicar/cierres", mes), { cerradoPor: uid, cerradoPorNombre: "Karen", cerradoEn: serverTimestamp() });
+}
+
+test("socio cierra un mes; nadie puede editarlo ni cambiarle la firma", async () => {
+  await assertSucceeds(cerrar("2026-12"));
+  await assertFails(updateDoc(doc(db("miguel"), "negocios/medicar/cierres/2026-12"), { cerradoPorNombre: "x" }));
+  await assertFails(setDoc(doc(db("miguel"), "negocios/medicar/cierres/2026-11"), { cerradoPor: "karen", cerradoPorNombre: "K", cerradoEn: serverTimestamp() }));
+  await assertFails(setDoc(doc(db("miguel"), "negocios/medicar/cierres/mal"), { cerradoPor: "miguel", cerradoPorNombre: "M", cerradoEn: serverTimestamp() }));
+  await assertFails(cerrar("2026-10", "ivan"));
+});
+
+test("con el mes cerrado no se crea, edita ni borra nada de ese mes", async () => {
+  await cerrar("2026-12");
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/egresos"), { ...egreso("karen"), creadoEn: serverTimestamp() }));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/ingresos"), nuevo("karen")));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { monto: 1 }));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/ingresos/i1"), { monto: 1 }));
+  await assertFails(deleteDoc(doc(db("karen"), "negocios/medicar/egresos/e1")));
+  await assertFails(deleteDoc(doc(db("karen"), "negocios/medicar/ingresos/i1")));
+});
+
+test("no se puede sacar un gasto de un mes cerrado cambiándole la fecha (ni meterlo)", async () => {
+  await cerrar("2026-12");
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { fechaVencimiento: new Date("2027-01-10T06:00:00Z") }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "negocios/medicar/egresos/enero"), egreso("karen", { fechaVencimiento: new Date("2027-01-10T06:00:00Z") }));
+  });
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/egresos/enero"), { fechaVencimiento: new Date("2026-12-10T06:00:00Z") }));
+  await assertSucceeds(updateDoc(doc(db("karen"), "negocios/medicar/egresos/enero"), { monto: 77 })); // enero sigue abierto
+});
+
+test("otro mes sigue abierto y al reabrir se puede editar de nuevo", async () => {
+  await cerrar("2026-11");
+  await assertSucceeds(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { monto: 5 }));
+  await cerrar("2026-12");
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { monto: 6 }));
+  await assertSucceeds(deleteDoc(doc(db("miguel"), "negocios/medicar/cierres/2026-12")));
+  await assertSucceeds(updateDoc(doc(db("karen"), "negocios/medicar/egresos/e1"), { monto: 6 }));
+});
+
+test("fecha que no es fecha (texto) se rechaza", async () => {
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/egresos"), { ...egreso("karen", { fechaVencimiento: "2026-12-05" }), creadoEn: serverTimestamp() }));
+});
+
+test("no se puede cambiar la foto de un gasto de un mes cerrado", async () => {
+  const alta = altaConFoto("karen");
+  await alta.commit();
+  await cerrar("2026-12");
+  await assertFails(setDoc(doc(db("karen"), "negocios/medicar/comprobantes", alta.id), { imagen: FOTO, subidoPor: "karen", subidoEn: serverTimestamp() }));
+});
+
+const entrada = (uid, extra = {}) => ({
+  accion: "crear", coleccion: "egresos", docId: "e1", descripcion: "Agua", monto: 100, uid, nombre: "Karen", fecha: serverTimestamp(), ...extra,
+});
+
+test("historial: se agrega junto con el cambio (batch) y todos lo leen", async () => {
+  const d = db("karen");
+  const b = writeBatch(d);
+  const ref = doc(collection(d, "negocios/medicar/egresos"));
+  b.set(ref, { ...egreso("karen"), creadoEn: serverTimestamp() });
+  b.set(doc(collection(d, "negocios/medicar/historial")), entrada("karen", { docId: ref.id }));
+  await assertSucceeds(b.commit());
+  for (const s of SOCIOS) await assertSucceeds(getDocs(collection(db(s), "negocios/medicar/historial")));
+  await assertFails(getDocs(collection(db("ivan"), "negocios/medicar/historial")));
+});
+
+test("historial: nadie lo edita ni lo borra, ni escribe a nombre de otro", async () => {
+  const ref = await assertSucceeds(addDoc(collection(db("karen"), "negocios/medicar/historial"), entrada("karen")));
+  await assertFails(updateDoc(doc(db("karen"), ref.path), { monto: 0 }));
+  await assertFails(deleteDoc(doc(db("karen"), ref.path)));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/historial"), entrada("miguel")));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/historial"), entrada("karen", { accion: "hackear" })));
+  await assertFails(addDoc(collection(db("karen"), "negocios/medicar/historial"), entrada("karen", { fecha: new Date("2020-01-01") })));
+  await assertFails(addDoc(collection(db("ivan"), "negocios/medicar/historial"), entrada("ivan")));
+});

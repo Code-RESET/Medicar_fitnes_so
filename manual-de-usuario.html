@@ -264,8 +264,9 @@
     <li><a href="#acceso">Cómo entrar a la app</a></li>
     <li><a href="#instalar">Instalar como app (PWA)</a></li>
     <li><a href="#inicio">Módulo Inicio (métricas)</a></li>
-    <li><a href="#ingresos">Módulo Ingresos</a></li>
     <li><a href="#egresos">Módulo Egresos</a></li>
+    <li><a href="#reportes">Reportes y cierre de mes</a></li>
+    <li><a href="#historial">Historial de cambios</a></li>
     <li><a href="#faq">Preguntas frecuentes</a></li>
   </ol>
 </nav>
@@ -314,57 +315,29 @@
 
   <section class="block" id="inicio">
     <h2><span class="section-num">3</span> Módulo Inicio (métricas)</h2>
-    <p class="lead">Tu resumen financiero del mes, de un vistazo.</p>
+    <p class="lead">El resumen de los gastos de la clínica en el mes, de un vistazo.</p>
     <ol class="steps">
-      <li><strong>Usa las flechas junto al mes</strong><span class="step-detail">Para moverte entre meses anteriores o futuros y ver el resumen de cada uno.</span></li>
-      <li><strong>Revisa las cuatro tarjetas</strong><span class="step-detail">Ingresos del mes, gastos del mes, pagado vs. pendiente, y tu balance final.</span></li>
-      <li><strong>Consulta la comparativa mes a mes</strong><span class="step-detail">La gráfica compara tus ingresos contra tus gastos, mes con mes, desde que empezaste a usar la app.</span></li>
-      <li><strong>Revisa el desglose por categoría</strong><span class="step-detail">Qué categorías de ingresos y de gastos pesan más en el mes.</span></li>
+      <li><strong>Usa las flechas junto al mes</strong><span class="step-detail">Para moverte entre meses y ver el resumen de cada uno.</span></li>
+      <li><strong>Revisa "Por pagar pronto"</strong><span class="step-detail">Aparece arriba cuando hay gastos pendientes que vencen en los próximos 5 días o que ya vencieron. Toca uno para ir a Egresos.</span></li>
+      <li><strong>Revisa las tarjetas</strong><span class="step-detail">Gastos pagados sin comprobante, total de gastos del mes y pagado contra pendiente.</span></li>
+      <li><strong>"¿Quién puso dinero este mes?"</strong><span class="step-detail">Cuánto pagó cada socio de su bolsa y cuánto salió de la caja del negocio. Solo cuentan los gastos marcados como Pagado.</span></li>
+      <li><strong>"¿Quién le debe a quién?"</strong><span class="step-detail">Lo que los socios pagaron de su bolsa se reparte en partes iguales. La tarjeta dice quién puso de más, quién debe y quién le paga a quién para quedar a mano.</span></li>
+      <li><strong>Consulta la gráfica y las categorías</strong><span class="step-detail">La gráfica compara los gastos de los últimos 6 meses; abajo, qué categorías pesan más en el mes.</span></li>
     </ol>
     <div class="box box-nota">
       <strong>Nota</strong>
-      El <em>balance del mes</em> se calcula como ingresos menos <strong>todos</strong> los gastos del mes — los ya pagados y los pendientes. Así ves tu realidad financiera completa, no solo lo que ya saliste a pagar.
+      Lo que pagó la "Caja del negocio" no entra en "¿Quién le debe a quién?", porque ya es dinero de todos.
     </div>
     <div class="screenshot-row">
       <figure>
-        <img src="assets/manual/pantalla-inicio.png" alt="Dashboard de Medicar con tarjetas de resumen, comparativa mes a mes y desglose por categoría" />
-        <figcaption>Inicio: resumen, comparativa mes a mes y categorías</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="block" id="ingresos">
-    <h2><span class="section-num">4</span> Módulo Ingresos</h2>
-    <p class="lead">Aquí registras todo lo que entra: honorarios, sueldos, cualquier ingreso.</p>
-    <ol class="steps">
-      <li><strong>Toca el botón "+"</strong><span class="step-detail">Abajo a la derecha, para agregar un ingreso nuevo.</span></li>
-      <li><strong>Llena el formulario</strong><span class="step-detail">Concepto, categoría, monto, fecha en que lo recibiste y forma de recepción (efectivo, depósito...).</span></li>
-      <li><strong>Toca "Agregar"</strong><span class="step-detail">El ingreso aparece de inmediato en tu lista y se suma a las métricas del mes.</span></li>
-      <li><strong>Para editar o eliminar</strong><span class="step-detail">Toca cualquier ingreso de la lista — se abre el mismo formulario con sus datos, listo para modificar o borrar.</span></li>
-      <li><strong>¿Empezó un mes nuevo?</strong><span class="step-detail">Toca "Duplicar mes anterior" para copiar tus ingresos fijos del mes pasado (ej. sueldo) sin volver a escribirlos — solo ajusta el monto si cambió.</span></li>
-    </ol>
-    <div class="box box-nota">
-      <strong>Nota</strong>
-      Cada ingreso queda guardado en el mes exacto en que lo capturaste — la app no repite tus ingresos solos de un mes a otro. Por eso existe el botón "Duplicar mes anterior": copia todo de un jalón en vez de escribirlo de nuevo.
-    </div>
-    <table class="schema">
-      <tr><th>Campo</th><th>Qué anotar</th></tr>
-      <tr><td>Concepto</td><td>Ej. "Honorarios consulta médica"</td></tr>
-      <tr><td>Categoría</td><td>Honorarios, Sueldo, Renta... (puedes escribir una nueva)</td></tr>
-      <tr><td>Monto</td><td>Cantidad recibida</td></tr>
-      <tr><td>Fecha de percepción</td><td>Cuándo lo recibiste</td></tr>
-      <tr><td>Forma de recepción</td><td>Efectivo, Depósito, Transferencia...</td></tr>
-    </table>
-    <div class="screenshot-row">
-      <figure>
-        <img src="assets/manual/pantalla-ingresos.png" alt="Lista de ingresos en Medicar" />
-        <figcaption>Lista de ingresos del mes</figcaption>
+        <img src="assets/manual/pantalla-inicio.png" alt="Inicio de Medicar con tarjetas de resumen, quién puso dinero y gráfica" />
+        <figcaption>Inicio: resumen del mes</figcaption>
       </figure>
     </div>
   </section>
 
   <section class="block" id="egresos">
-    <h2><span class="section-num">5</span> Módulo Egresos</h2>
+    <h2><span class="section-num">4</span> Módulo Egresos</h2>
     <p class="lead">Aquí se registra cada gasto de la clínica: cuánto fue, quién lo pagó y su comprobante.</p>
     <ol class="steps">
       <li><strong>Revisa el punto de color</strong><span class="step-detail">Verde = <span class="badge-status pagado">Pagado</span>, naranja = <span class="badge-status pendiente">Pendiente</span>.</span></li>
@@ -374,6 +347,7 @@
       <li><strong>Toca "Tomar foto"</strong><span class="step-detail">Fotografía el ticket o la factura. La foto se guarda junto con el gasto y los tres socios la pueden ver.</span></li>
       <li><strong>Marca el estado</strong><span class="step-detail">Al crear o editar un gasto, elige si ya está "Pagado" o sigue "Pendiente".</span></li>
       <li><strong>Toca cualquier gasto para editarlo o eliminarlo</strong><span class="step-detail">Por ejemplo, para marcarlo como pagado en cuanto lo liquides.</span></li>
+      <li><strong>¿Hay muchos gastos?</strong><span class="step-detail">La lista muestra 20 a la vez. Toca "Ver más" al final para ver los siguientes.</span></li>
       <li><strong>¿Empezó un mes nuevo?</strong><span class="step-detail">Toca "Duplicar mes anterior" para copiar tus gastos fijos del mes pasado (renta, deudas...) sin volver a escribirlos — todos entran como "Pendiente" de nuevo.</span></li>
     </ol>
     <div class="box box-nota">
@@ -392,12 +366,46 @@
     </div>
   </section>
 
+  <section class="block" id="reportes">
+    <h2><span class="section-num">5</span> Reportes y cierre de mes</h2>
+    <p class="lead">Descarga los reportes en Excel y cierra el mes cuando los socios estén de acuerdo.</p>
+    <ol class="steps">
+      <li><strong>Elige el mes con las flechas</strong><span class="step-detail">Todo lo de esta pestaña se refiere al mes elegido.</span></li>
+      <li><strong>"Descargar Excel del mes"</strong><span class="step-detail">Trae el resumen (incluye quién le debe a quién), la lista de gastos y la hoja "Por socio".</span></li>
+      <li><strong>"Gastos por socio"</strong><span class="step-detail">Elige a un socio o la caja y descarga solo lo que pagó esa persona.</span></li>
+      <li><strong>"Cerrar mes"</strong><span class="step-detail">Cuando revisen y estén de acuerdo, toquen "Cerrar". Desde ese momento nadie puede agregar, editar ni borrar gastos de ese mes.</span></li>
+      <li><strong>¿Hay que corregir algo?</strong><span class="step-detail">Toquen "Reabrir", corrijan y vuelvan a cerrar. Quién cerró y quién reabrió queda anotado en el Historial.</span></li>
+    </ol>
+    <div class="box box-importante">
+      <strong>Importante</strong>
+      Un mes cerrado muestra un aviso naranja con candado en Egresos. Los gastos se pueden consultar, pero no cambiar.
+    </div>
+  </section>
+
+  <section class="block" id="historial">
+    <h2><span class="section-num">6</span> Historial de cambios</h2>
+    <p class="lead">Cada gasto que se agrega, edita o borra queda anotado con quién lo hizo y cuándo.</p>
+    <ol class="steps">
+      <li><strong>Abre "Historial"</strong><span class="step-detail">En la barra de abajo, en el menú ☰ o en la barra lateral si usas computadora.</span></li>
+      <li><strong>Lee de arriba hacia abajo</strong><span class="step-detail">Lo más reciente aparece primero. Ejemplo: "Karen agregó Garrafones de agua · $1,000.00".</span></li>
+      <li><strong>Toca "Ver más"</strong><span class="step-detail">Para ver cambios más antiguos, de 20 en 20.</span></li>
+    </ol>
+    <div class="box box-nota">
+      <strong>Nota</strong>
+      El historial no se puede editar ni borrar desde la app, ni siquiera por los socios.
+    </div>
+  </section>
+
   <section class="block" id="faq">
-    <h2><span class="section-num">6</span> Preguntas frecuentes</h2>
+    <h2><span class="section-num">7</span> Preguntas frecuentes</h2>
 
     <details class="faq">
       <summary>Olvidé mi contraseña, ¿qué hago?</summary>
       <p>Contacta a Code-Reset (ver abajo) para restablecerla desde la consola de administración.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Puedo usarla en la computadora?</summary>
+      <p>Sí. Abre el mismo enlace en Chrome, Edge o Safari de tu computadora y entra con tu correo y contraseña. En pantalla grande el menú aparece a la izquierda.</p>
     </details>
     <details class="faq">
       <summary>¿Puedo usar la app en más de un teléfono?</summary>
@@ -405,19 +413,19 @@
     </details>
     <details class="faq">
       <summary>¿Funciona sin internet?</summary>
-      <p>La app abre sin internet gracias a que guarda una copia de su diseño en tu teléfono, pero para ver o guardar tus ingresos y gastos reales necesitas conexión, porque se guardan en la nube.</p>
+      <p>La app abre sin internet gracias a que guarda una copia de su diseño en tu teléfono, pero para ver o guardar los gastos necesitas conexión, porque se guardan en la nube.</p>
     </details>
     <details class="faq">
       <summary>¿Puedo pedir un módulo nuevo más adelante?</summary>
-      <p>Sí — la app está diseñada para crecer. Cualquier módulo nuevo (por ejemplo, reportes anuales o recordatorios de pago) se puede agregar sin tocar lo que ya funciona.</p>
+      <p>Sí — la app está diseñada para crecer. Cualquier módulo nuevo (por ejemplo, reportes anuales) se puede agregar sin tocar lo que ya funciona.</p>
     </details>
     <details class="faq">
       <summary>¿Quién puede ver los datos?</summary>
-      <p>Solo los socios dados de alta. Los tres ven, agregan, editan y eliminan los mismos ingresos y egresos, en tiempo real. Nadie fuera de la lista de socios puede entrar, aunque tenga cuenta.</p>
+      <p>Solo los socios dados de alta. Los tres ven, agregan, editan y eliminan los mismos gastos, en tiempo real. Nadie fuera de la lista de socios puede entrar, aunque tenga cuenta.</p>
     </details>
     <details class="faq">
       <summary>¿Cómo sé qué socio capturó un registro?</summary>
-      <p>En cada ingreso o egreso aparece, al final de la línea gris, quién lo capturó (en ingresos, por ejemplo "· Karen") o quién lo pagó (en egresos, por ejemplo "Pagó Miguel"). Ese dato no se puede cambiar después.</p>
+      <p>En cada gasto aparece, en la línea gris, quién lo pagó (por ejemplo "Pagó Miguel"). Y en "Historial" está quién lo capturó, lo editó o lo borró, con fecha y hora.</p>
     </details>
     <details class="faq">
       <summary>¿Dónde descargo los reportes en Excel?</summary>

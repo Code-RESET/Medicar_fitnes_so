@@ -382,3 +382,41 @@
 .receipt-tag svg { width: 13px; height: 13px; }
 .receipt-tag.ok { color: var(--success); }
 .receipt-tag.missing { color: var(--accent-2); }
+
+/* ---------- v16: aviso "Mes cerrado" ---------- */
+.aviso-cierre {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 138, 61, 0.12);
+  border: 1px solid rgba(255, 138, 61, 0.35);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.aviso-cierre:empty { display: none; }
+.aviso-cierre svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--accent-2); margin-top: 1px; }
+
+/* ---------- v16: listas paginadas ---------- */
+.ver-mas { margin-top: var(--space-3); }
+
+/* ---------- v16: Historial ---------- */
+.historial-intro { margin-bottom: var(--space-4); font-size: 0.86rem; }
+.historial-fila { align-items: center; }
+.historial-icono {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--border);
+  color: var(--text-dim);
+}
+.historial-icono svg { width: 17px; height: 17px; }
+.historial-icono.h-crear { background: rgba(48, 209, 88, 0.15); color: var(--success); }
+.historial-icono.h-editar { background: rgba(10, 132, 255, 0.14); color: var(--accent); }
+.historial-icono.h-borrar { background: rgba(255, 69, 58, 0.14); color: var(--danger); }
+.historial-icono.h-cierre { background: rgba(255, 138, 61, 0.16); color: var(--accent-2); }

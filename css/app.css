@@ -316,7 +316,9 @@
 .report-body p { font-size: 0.84rem; }
 .report-figures {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* auto-fit: si un monto no cabe en 3 columnas, baja a 2 en vez de
+     partir el número a la mitad (bug visto en v15 a 390 px). */
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
   gap: 8px;
 }
 .report-fig {
@@ -329,8 +331,18 @@
   min-width: 0;
 }
 .report-fig span { font-size: 0.68rem; color: var(--text-dim); }
-.report-fig strong { font-size: 0.84rem; overflow-wrap: anywhere; }
+.report-fig strong { font-size: 0.84rem; white-space: nowrap; }
 .report-fig.pos strong { color: var(--success); }
 .report-fig.neg strong { color: var(--danger); }
 .report-fig.warn strong { color: var(--accent-2); }
 .drawer-actions .sidebar-action-btn { margin-bottom: 0; }
+
+/* ---------- Escritorio / PC (v16) ----------
+   En pantallas anchas: barra lateral fija (ya venía de la v1), contenido
+   centrado con ancho máximo para que no se estire de lado a lado, y las
+   fichas de Reportes en columnas. */
+@media (min-width: 900px) {
+  .app-content { max-width: 1180px; width: 100%; margin: 0 auto; }
+  .report-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; padding-bottom: 0; }
+  .app-drawer, .drawer-backdrop { display: none !important; }
+}

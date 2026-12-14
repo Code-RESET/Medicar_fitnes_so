@@ -11,9 +11,11 @@
 // en silencio (mismo patrón que Chart.js en modules/dashboard.js).
 // ============================================================
 
-import { toDate, monthKey, monthLabel } from "./format.js";
+import { toDate, monthKey, monthLabel, monthRange } from "./format.js";
 import { reportError } from "./errors.js";
 import { showToast } from "./toast.js";
+import { MOSTRAR_INGRESOS } from "../config.js";
+import { calcularLiquidacion } from "../logic/liquidacion.js";
 
 // Lee los datos UNA vez (se suscribe y se desuscribe al primer resultado).
 // Si Firestore falla o no responde en 20 s, la promesa se RECHAZA: así el
@@ -173,12 +175,20 @@ function nombreArchivo(texto) {
 // Hoja "Resumen": tabla de 2 columnas (Concepto | Monto), fácil de leer
 // o imprimir para el cierre de mes entre socios.
 function buildResumenSheet(month, ingresosMes, egresosMes, repo) {
+  // Con Ingresos oculto (config.js) el resumen habla solo de gastos.
+  const filasIngresos = MOSTRAR_INGRESOS
+    ? [{ Concepto: "Total ingresos", Monto: sum(ingresosMes) }]
+    : [];
+  const filaBalance = MOSTRAR_INGRESOS
+    ? [{ Concepto: "Balance (ingresos − gastos)", Monto: sum(ingresosMes) - sum(egresosMes) }]
+    : [];
   const rows = [
     { Concepto: `Reporte de ${capitalize(monthLabel(month))}`, Monto: "" },
-    { Concepto: "Total ingresos", Monto: sum(ingresosMes) },
+    ...filasIngresos,
     { Concepto: "Total gastos", Monto: sum(egresosMes) },
-    { Concepto: "Balance (ingresos − gastos)", Monto: sum(ingresosMes) - sum(egresosMes) },
-    { Concepto: "Gastos sin comprobante", Monto: sum(egresosMes.filter((r) => !r.tieneComprobante)) },
+    ...filaBalance,
+    // Mismo criterio que la tarjeta de Inicio: solo gastos ya pagados.
+    { Concepto: "Gastos pagados sin comprobante", Monto: sum(egresosMes.filter((r) => r.estado === "Pagado" && !r.tieneComprobante)) },
     { Concepto: "", Monto: "" },
     { Concepto: "¿Quién puso dinero? (solo pagados)", Monto: "" },
     ...[...repo.socios().map((s) => s.uid), "caja"].map((p) => ({
@@ -189,10 +199,27 @@ function buildResumenSheet(month, ingresosMes, egresosMes, repo) {
     // dato) va aquí, para que las filas + pendientes sumen el total.
     { Concepto: "Otros / sin indicar", Monto: sum(egresosMes.filter((r) => r.estado === "Pagado" && !esPagadorConocido(repo, r.pagadoPor))) },
     { Concepto: "Gastos por pagar (pendientes)", Monto: sum(egresosMes.filter((r) => r.estado !== "Pagado")) },
+    ...filasLiquidacion(egresosMes, repo),
   ];
   const sheet = window.XLSX.utils.json_to_sheet(rows);
-  sheet["!cols"] = [{ wch: 34 }, { wch: 16 }];
+  sheet["!cols"] = [{ wch: 40 }, { wch: 16 }];
   return sheet;
+}
+
+// "¿Quién le debe a quién?" (v16): mismo cálculo que la tarjeta de Inicio
+// (logic/liquidacion.js), para que el Excel y la app digan lo mismo.
+function filasLiquidacion(egresosMes, repo) {
+  const liq = calcularLiquidacion(egresosMes, repo.socios());
+  if (!liq.total) return [];
+  return [
+    { Concepto: "", Monto: "" },
+    { Concepto: "¿Quién le debe a quién? (partes iguales)", Monto: "" },
+    { Concepto: "Pagado de su bolsa entre todos", Monto: liq.total },
+    { Concepto: "Le toca a cada socio", Monto: liq.cuota },
+    ...(liq.transferencias.length
+      ? liq.transferencias.map((t) => ({ Concepto: `${t.de} le debe a ${t.a}`, Monto: t.monto }))
+      : [{ Concepto: "Están a mano", Monto: 0 }]),
+  ];
 }
 
 /**
@@ -205,9 +232,12 @@ export async function downloadMonthReport(repo, month, pagador = null) {
     return false;
   }
   try {
+    // Con Ingresos oculto no se lee esa colección (ahorra lecturas).
     const [ingresos, egresos] = await Promise.all([
-      snapshotOnce(repo.subscribeIngresos),
-      snapshotOnce(repo.subscribeEgresos),
+      MOSTRAR_INGRESOS
+        ? snapshotOnce((cb, onErr) => repo.subscribeIngresos(cb, onErr, monthRange(month)))
+        : Promise.resolve([]),
+      snapshotOnce((cb, onErr) => repo.subscribeEgresos(cb, onErr, monthRange(month))),
     ]);
     const ingresosMes = ingresos.filter((r) => monthKey(r.fechaPercepcion) === month);
     let egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === month);
@@ -230,7 +260,7 @@ export async function downloadMonthReport(repo, month, pagador = null) {
       archivo = `Medicar - Gastos de ${nombre} - ${mesTexto}.xlsx`;
     } else {
       window.XLSX.utils.book_append_sheet(workbook, buildResumenSheet(month, ingresosMes, egresosMes, repo), "Resumen");
-      window.XLSX.utils.book_append_sheet(workbook, buildIngresosSheet(ingresosMes), "Ingresos");
+      if (MOSTRAR_INGRESOS) window.XLSX.utils.book_append_sheet(workbook, buildIngresosSheet(ingresosMes), "Ingresos");
       window.XLSX.utils.book_append_sheet(workbook, buildEgresosSheet(egresosMes, repo), "Gastos");
       window.XLSX.utils.book_append_sheet(workbook, buildSociosSheet(egresosMes, repo), "Por socio");
       archivo = `Medicar - Reporte ${mesTexto}.xlsx`;

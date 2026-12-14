@@ -21,8 +21,6 @@ import {
   collection,
   doc,
   addDoc,
-  updateDoc,
-  deleteDoc,
   onSnapshot,
   query,
   where,
@@ -33,6 +31,8 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { reportError } from "../utils/errors.js";
+import { anotarEnBatch, escucharHistorial } from "./historial.js";
+import { escucharCierre, cerrarMes, reabrirMes } from "./cierres.js";
 
 // Busca el negocio al que pertenece este usuario. Devuelve
 // { id, nombre, nombres } o null si no es miembro de ninguno.
@@ -78,6 +78,14 @@ export function createFirestoreRepo(negocio, user) {
   const colRef = (name) => collection(db, "negocios", negocioId, name);
   const docRef = (name, id) => doc(db, "negocios", negocioId, name, id);
   const fotoDoc = (imagen) => ({ imagen, subidoPor: user.uid, subidoEn: serverTimestamp() });
+  // Quién hace el cambio (para el historial y los cierres).
+  const quien = { negocioId, uid: user.uid, nombre: displayName(negocio, user) };
+  const anotar = (batch, accion, coleccion, docId, registro) =>
+    anotarEnBatch(batch, quien, {
+      accion, coleccion, docId,
+      descripcion: registro?.gasto || registro?.concepto || "",
+      monto: registro?.monto,
+    });
 
   return {
     isDemo: false,
@@ -85,16 +93,22 @@ export function createFirestoreRepo(negocio, user) {
 
     // onError opcional: quien necesite enterarse de la falla (ej. los
     // reportes de Excel, para soltar el botón) la recibe además del aviso.
-    subscribeIngresos(callback, onError) {
-      const q = query(colRef("ingresos"), orderBy("fechaPercepcion", "desc"));
+    // rango opcional { desde, hasta }: solo trae documentos de esas fechas
+    // (ver utils/month-sub.js). Sin rango trae todo (solo el respaldo).
+    subscribeIngresos(callback, onError, rango) {
+      const q = rango
+        ? query(colRef("ingresos"), where("fechaPercepcion", ">=", rango.desde), where("fechaPercepcion", "<", rango.hasta), orderBy("fechaPercepcion", "desc"))
+        : query(colRef("ingresos"), orderBy("fechaPercepcion", "desc"));
       return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), (err) => {
         onSnapshotError(err);
         onError?.(err);
       });
     },
 
-    subscribeEgresos(callback, onError) {
-      const q = query(colRef("egresos"), orderBy("fechaVencimiento", "asc"));
+    subscribeEgresos(callback, onError, rango) {
+      const q = rango
+        ? query(colRef("egresos"), where("fechaVencimiento", ">=", rango.desde), where("fechaVencimiento", "<", rango.hasta), orderBy("fechaVencimiento", "asc"))
+        : query(colRef("egresos"), orderBy("fechaVencimiento", "asc"));
       return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), (err) => {
         onSnapshotError(err);
         onError?.(err);
@@ -103,14 +117,25 @@ export function createFirestoreRepo(negocio, user) {
 
     // Alta: se agrega la firma de quién capturó.
     // Edición: NO se toca la firma (las reglas impiden cambiarla).
+    // Cada cambio va en un writeBatch junto con su renglón de historial.
     async addIngreso(data) {
-      await addDoc(colRef("ingresos"), { ...data, ...firma() });
+      const ref = doc(colRef("ingresos"));
+      const batch = writeBatch(db);
+      batch.set(ref, { ...data, ...firma() });
+      anotar(batch, "crear", "ingresos", ref.id, data);
+      await batch.commit();
     },
     async updateIngreso(id, data) {
-      await updateDoc(docRef("ingresos", id), data);
+      const batch = writeBatch(db);
+      batch.update(docRef("ingresos", id), data);
+      anotar(batch, "editar", "ingresos", id, data);
+      await batch.commit();
     },
-    async deleteIngreso(id) {
-      await deleteDoc(docRef("ingresos", id));
+    async deleteIngreso(id, registro) {
+      const batch = writeBatch(db);
+      batch.delete(docRef("ingresos", id));
+      anotar(batch, "borrar", "ingresos", id, registro);
+      await batch.commit();
     },
 
     // "¿Quién pagó?": "caja" = dinero del negocio; si no, uid del socio.
@@ -138,20 +163,29 @@ export function createFirestoreRepo(negocio, user) {
       const batch = writeBatch(db);
       batch.set(ref, { ...data, tieneComprobante: Boolean(fotoDataUrl), ...firma() });
       if (fotoDataUrl) batch.set(docRef("comprobantes", ref.id), fotoDoc(fotoDataUrl));
+      anotar(batch, "crear", "egresos", ref.id, data);
       await batch.commit();
     },
     async updateEgreso(id, data, fotoDataUrl = null) {
       const batch = writeBatch(db);
       batch.update(docRef("egresos", id), fotoDataUrl ? { ...data, tieneComprobante: true } : data);
       if (fotoDataUrl) batch.set(docRef("comprobantes", id), fotoDoc(fotoDataUrl));
+      anotar(batch, "editar", "egresos", id, data);
       await batch.commit();
     },
-    async deleteEgreso(id) {
+    async deleteEgreso(id, registro) {
       const batch = writeBatch(db);
       batch.delete(docRef("egresos", id));
       batch.delete(docRef("comprobantes", id));
+      anotar(batch, "borrar", "egresos", id, registro);
       await batch.commit();
     },
+    // ----- Cierre de mes e historial (archivos propios en data/) -----
+    escucharCierre: (mes, cb, onErr) => escucharCierre(negocioId, mes, cb, onErr || onSnapshotError),
+    cerrarMes: (mes) => cerrarMes(quien, mes),
+    reabrirMes: (mes) => reabrirMes(quien, mes),
+    escucharHistorial: (cuantos, cb, onErr) => escucharHistorial(negocioId, cuantos, cb, onErr || onSnapshotError),
+
     async getComprobante(egresoId) {
       const snap = await getDoc(docRef("comprobantes", egresoId));
       return snap.exists() ? snap.data().imagen : null;

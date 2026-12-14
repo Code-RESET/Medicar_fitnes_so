@@ -97,13 +97,23 @@ js/
   router.js           Router por hash, registro de módulos
   state.js             Estado compartido mínimo (mes activo, repo activo)
   firebase-config.js  Config de Firebase — EDITAR con las credenciales reales
+  config.js           Interruptores: MOSTRAR_INGRESOS, DIAS_AVISO_VENCIMIENTO
   data/
-    firestore-repo.js Acceso real a Firestore (negocios/{id}/ingresos|egresos) + buscar negocio del socio
+    firestore-repo.js Acceso a Firestore (negocios/{id}/...) + buscar negocio del socio
+    historial.js       Anota cada cambio en negocios/{id}/historial (mismo batch)
+    cierres.js         Cerrar / reabrir mes (negocios/{id}/cierres/AAAA-MM)
+  logic/
+    liquidacion.js     "¿Quién le debe a quién?" (función pura, partes iguales)
+  components/          Piezas de pantalla reutilizables (deudas, por vencer,
+                       aviso de mes cerrado, ficha de cierre)
   modules/
-    dashboard.js       Métricas, comparativa mes a mes (Chart.js), desglose
-    ingresos.js         Alta/edición/borrado/filtro de ingresos
-    egresos.js           Alta/edición/borrado/filtro de egresos, Pagado/Pendiente
-  utils/                Formato de moneda/fecha, iconos SVG, toasts, modal
+    dashboard.js       Métricas, gráfica de 6 meses, quién pagó, deudas
+    ingresos.js         Ingresos (oculto en v16, ver config.js)
+    egresos.js           Gastos: alta/edición/borrado, Pagado/Pendiente, foto
+    reportes.js          Excel del mes, por socio, respaldo, cierre de mes
+    historial.js         Bitácora de cambios con "Ver más"
+  utils/                Formato, iconos, toasts, modal, month-sub (leer solo
+                       el mes visible), paginar ("Ver más" de 20 en 20)
 manifest.json        PWA
 service-worker.js    Cache del shell (subir CACHE_VERSION al tocar archivos base)
 firestore.rules      Reglas de seguridad — pegar en Firebase Console
@@ -131,7 +141,7 @@ routing, sin tocar el resto de los módulos.
 - Confirmar que "Agregar a pantalla de inicio" funciona en Android e iOS
   (ícono, nombre y que abra en modo standalone sin la barra del navegador).
 - Correr las pruebas de reglas en el emulador (`cd tests && npm install && npm test`,
-  33 pruebas) y además probar en el Simulador de Firebase: una cuenta que NO esté
+  41 pruebas) y además probar en el Simulador de Firebase: una cuenta que NO esté
   en `miembros` debe recibir "denegado" al leer o escribir.
 - Revisar que `CACHE_VERSION` esté al día si se tocó algo del shell base.
 
@@ -142,8 +152,7 @@ routing, sin tocar el resto de los módulos.
    `carlos@demo.test` (contraseña `demo1234`), el negocio `medicar` y una cuenta
    `intruso@demo.test` que no es socio.
 3. Sirve la carpeta (`python3 -m http.server 8080`) y abre
-   `http://localhost:8080/?emulador=1` en modo celular de las herramientas de
-   desarrollador (la app solo abre en celular).
+   `http://localhost:8080/?emulador=1` (celular o computadora).
 
 ## Quién pagó y comprobantes (v12)
 
@@ -166,3 +175,24 @@ routing, sin tocar el resto de los módulos.
 `js/utils/errors.js` atrapa errores globales y fallas al guardar/leer, los muestra
 en un aviso rojo y los guarda en `negocios/{id}/errores` (solo se pueden crear;
 revisarlos en Firebase Console).
+
+## v16: cierre de mes, historial, deudas y PC
+
+- **Solo se lee el mes visible** (`utils/month-sub.js` + `monthRange`): Inicio lee
+  6 meses para la gráfica; Egresos, el mes y el anterior (para "Duplicar"). Antes
+  se leía todo el historial y las lecturas de Firebase crecían cada mes.
+- **Ingresos oculto**: `MOSTRAR_INGRESOS = false` en `js/config.js`. El código y
+  las reglas siguen; poner `true` lo regresa al menú, Inicio, Reportes y Excel.
+- **¿Quién le debe a quién?** (`logic/liquidacion.js`): lo pagado de la bolsa de
+  cada socio (estado Pagado, sin contar la caja) se reparte en partes iguales.
+- **Recordatorio**: pendientes que vencen en ≤ 5 días o ya vencidos, en Inicio.
+- **Cierre de mes**: `cierres/{AAAA-MM}`. Las reglas rechazan crear, editar o
+  borrar ingresos/egresos/comprobantes con fecha en un mes cerrado (también mover
+  un registro hacia o desde ese mes). Reabrir = borrar el doc de cierre.
+- **Historial**: `historial/{id}` solo se crea (nunca se edita ni borra). La app
+  lo escribe en el mismo batch que el cambio. Límite conocido: las reglas no
+  obligan a que exista la entrada; alguien con acceso técnico a la API podría
+  omitirla.
+- **PC**: se quitó el bloqueo "solo celular". En ≥ 900 px se ve la barra lateral.
+- Hojas modales se cierran al cambiar de pantalla (botón "atrás").
+

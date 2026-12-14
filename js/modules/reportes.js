@@ -3,7 +3,8 @@
 // Fichas para descargar Excel:
 //   1. Reporte del mes (resumen + ingresos + gastos + por socio)
 //   2. Gastos por socio (lo que pagó una persona en el mes)
-//   3. Respaldo completo (todo el historial, como en Medicar v1)
+//   3. Cierre del mes (congelar / reabrir) — components/ficha-cierre.js
+//   4. Respaldo completo (todo el historial, como en Medicar v1)
 // Cada ficha muestra antes las cifras que va a llevar el Excel, para
 // que el socio sepa qué descarga sin tener que abrir el archivo.
 // ============================================================
@@ -11,6 +12,9 @@
 import { formatCurrency, monthKey, monthLabel, shiftMonthKey } from "../utils/format.js";
 import { icon } from "../utils/icons.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
+import { suscribirPorMes } from "../utils/month-sub.js";
+import { MOSTRAR_INGRESOS } from "../config.js";
+import { montarFichaCierre } from "../components/ficha-cierre.js";
 import { downloadBackup, downloadMonthReport } from "../utils/xlsx-export.js";
 
 export function renderReportes(container, ctx) {
@@ -34,7 +38,7 @@ export function renderReportes(container, ctx) {
       <div class="card report-card">
         <div class="report-body">
           <div class="report-head"><div class="report-icon">${icon("sheet")}</div><h3>Reporte del mes</h3></div>
-          <p class="text-dim">Resumen, ingresos, gastos y cuánto puso cada socio.</p>
+          <p class="text-dim">${MOSTRAR_INGRESOS ? "Resumen, ingresos, gastos y cuánto puso cada socio." : "Resumen, gastos, cuánto puso cada socio y quién le debe a quién."}</p>
           <div class="report-figures" id="rep-mes-figs"></div>
           <button type="button" class="btn btn-primary btn-block" id="rep-mes-btn">${icon("download")} Descargar Excel del mes</button>
         </div>
@@ -48,6 +52,10 @@ export function renderReportes(container, ctx) {
           <div class="report-figures" id="rep-socio-figs"></div>
           <button type="button" class="btn btn-primary btn-block" id="rep-socio-btn">${icon("download")} Descargar Excel</button>
         </div>
+      </div>
+
+      <div class="card report-card">
+        <div class="report-body" id="rep-cierre"></div>
       </div>
 
       <div class="card report-card">
@@ -76,10 +84,14 @@ export function renderReportes(container, ctx) {
     const tIng = sum(ingMes);
     const tEg = sum(egMes);
 
-    $("#rep-mes-figs").innerHTML =
-      figura("Ingresos", formatCurrency(tIng)) +
-      figura("Gastos", formatCurrency(tEg)) +
-      figura("Balance", formatCurrency(tIng - tEg), tIng - tEg >= 0 ? "pos" : "neg");
+    const pagadosMes = egMes.filter((r) => r.estado === "Pagado");
+    $("#rep-mes-figs").innerHTML = MOSTRAR_INGRESOS
+      ? figura("Ingresos", formatCurrency(tIng)) +
+        figura("Gastos", formatCurrency(tEg)) +
+        figura("Balance", formatCurrency(tIng - tEg), tIng - tEg >= 0 ? "pos" : "neg")
+      : figura("Gastos", formatCurrency(tEg)) +
+        figura("Pagado", formatCurrency(sum(pagadosMes))) +
+        figura("Por pagar", formatCurrency(tEg - sum(pagadosMes)), tEg - sum(pagadosMes) > 0 ? "warn" : "");
 
     pagadorEl.innerHTML = opciones
       .map((o) => `<button type="button" class="chip ${o.value === pagador ? "active" : ""}" data-value="${o.value}">${escapeHtml(o.label)}</button>`)
@@ -119,12 +131,14 @@ export function renderReportes(container, ctx) {
   $("#rep-prev-month").addEventListener("click", () => setActiveMonth(shiftMonthKey(appState.activeMonth, -1)));
   $("#rep-next-month").addEventListener("click", () => setActiveMonth(shiftMonthKey(appState.activeMonth, 1)));
 
-  const unsubIng = repo.subscribeIngresos((r) => { ingresos = r; paint(); });
-  const unsubEg = repo.subscribeEgresos((r) => { egresos = r; paint(); });
+  const unsubIng = MOSTRAR_INGRESOS ? suscribirPorMes(repo.subscribeIngresos, 0, (r) => { ingresos = r; paint(); }) : () => {};
+  const unsubEg = suscribirPorMes(repo.subscribeEgresos, 0, (r) => { egresos = r; paint(); });
   const unsubState = onStateChange(paint);
   paint();
 
-  return () => { unsubIng(); unsubEg(); unsubState(); };
+  const unsubCierre = montarFichaCierre($("#rep-cierre"), repo);
+
+  return () => { unsubIng(); unsubEg(); unsubState(); unsubCierre(); };
 }
 
 function sum(records) {

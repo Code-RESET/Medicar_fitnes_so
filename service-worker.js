@@ -9,7 +9,7 @@
 // instalados.
 // ============================================================
 
-const CACHE_VERSION = "medicar-socios-v15";
+const CACHE_VERSION = "medicar-socios-v16";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -41,6 +41,17 @@ const CORE_ASSETS = [
   "./js/modules/ingresos.js",
   "./js/modules/egresos.js",
   "./js/modules/reportes.js",
+  "./js/modules/historial.js",
+  "./js/config.js",
+  "./js/utils/month-sub.js",
+  "./js/utils/paginar.js",
+  "./js/logic/liquidacion.js",
+  "./js/data/historial.js",
+  "./js/data/cierres.js",
+  "./js/components/deudas.js",
+  "./js/components/por-vencer.js",
+  "./js/components/aviso-cierre.js",
+  "./js/components/ficha-cierre.js",
   "./assets/logo-mark.png",
   "./assets/code-reset-badge.png",
   "./assets/icon-192.png",

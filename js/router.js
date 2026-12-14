@@ -12,18 +12,24 @@ import { renderDashboard } from "./modules/dashboard.js";
 import { renderIngresos } from "./modules/ingresos.js";
 import { renderEgresos } from "./modules/egresos.js";
 import { renderReportes } from "./modules/reportes.js";
+import { renderHistorial } from "./modules/historial.js";
 import { icon } from "./utils/icons.js";
+import { MOSTRAR_INGRESOS } from "./config.js";
 
 // path   -> texto después del # en la URL
 // label  -> texto del menú de navegación
 // icon   -> nombre en utils/icons.js
 // render -> (container, ctx) => void | (() => void) función de limpieza
-const MODULES = [
+const TODOS = [
   { path: "dashboard", label: "Inicio", icon: "dashboard", render: renderDashboard },
-  { path: "ingresos", label: "Ingresos", icon: "income", render: renderIngresos },
+  { path: "ingresos", label: "Ingresos", icon: "income", render: renderIngresos, visible: MOSTRAR_INGRESOS },
   { path: "egresos", label: "Egresos", icon: "expense", render: renderEgresos },
   { path: "reportes", label: "Reportes", icon: "sheet", render: renderReportes },
+  { path: "historial", label: "Historial", icon: "history", render: renderHistorial },
 ];
+
+// Solo los módulos visibles (ver config.js: Ingresos se puede ocultar).
+const MODULES = TODOS.filter((m) => m.visible !== false);
 
 const content = document.getElementById("app-content");
 const sidebarNav = document.getElementById("sidebar-nav");

@@ -8,6 +8,8 @@
 //     egresos además: pagadoPor ("caja" o uid de un socio), tieneComprobante (bool)
 //   negocios/{negocioId}/comprobantes/{egresoId}  { imagen: dataURL JPEG, subidoPor, subidoEn }
 //   negocios/{negocioId}/errores/{id}   reportes del aviso de errores silenciosos
+//   negocios/{negocioId}/cierres/{AAAA-MM}  mes cerrado (v16)
+//   negocios/{negocioId}/historial/{id}     quién cambió qué y cuándo (v16)
 //
 // Regla de oro: solo quien está en `miembros` del negocio puede leer o
 // escribir sus datos. Los 3 socios tienen el MISMO nivel de acceso.
@@ -63,6 +65,32 @@ service cloud.firestore {
         existsAfter(/databases/$(database)/documents/negocios/$(negocioId)/comprobantes/$(egresoId));
     }
 
+    // ----- Cierre de mes (v16) -----
+    // Clave "AAAA-MM" de una fecha (Timestamp). Firestore la evalúa en UTC:
+    // la app guarda las fechas a las 00:00 de México (06:00 UTC), así que
+    // el día y el mes coinciden.
+    function claveMes(fecha) {
+      return string(fecha.year()) + '-' + (fecha.month() < 10 ? '0' : '') + string(fecha.month());
+    }
+
+    // ¿Existe negocios/{id}/cierres/{AAAA-MM} para el mes de esa fecha?
+    function mesCerrado(negocioId, fecha) {
+      return exists(/databases/$(database)/documents/negocios/$(negocioId)/cierres/$(claveMes(fecha)));
+    }
+
+    // Se puede escribir si el mes de la fecha nueva (y el de la anterior,
+    // al editar o borrar) NO está cerrado. Así tampoco se puede "sacar" un
+    // gasto de un mes cerrado cambiándole la fecha.
+    function mesAbiertoAlCrear(negocioId, campo) {
+      return request.resource.data[campo] is timestamp && !mesCerrado(negocioId, request.resource.data[campo]);
+    }
+    function mesAbiertoAlEditar(negocioId, campo) {
+      return mesAbiertoAlCrear(negocioId, campo) && !mesCerrado(negocioId, resource.data[campo]);
+    }
+    function mesAbiertoAlBorrar(negocioId, campo) {
+      return !mesCerrado(negocioId, resource.data[campo]);
+    }
+
     function egresoPath(negocioId, egresoId) {
       return /databases/$(database)/documents/negocios/$(negocioId)/egresos/$(egresoId);
     }
@@ -75,20 +103,24 @@ service cloud.firestore {
 
       match /ingresos/{ingresoId} {
         allow read: if esMiembro(negocioId);
-        allow create: if esMiembro(negocioId) && firmaValida() && montoValido();
-        allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido();
-        allow delete: if esMiembro(negocioId);
+        allow create: if esMiembro(negocioId) && firmaValida() && montoValido() &&
+          mesAbiertoAlCrear(negocioId, 'fechaPercepcion');
+        allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido() &&
+          mesAbiertoAlEditar(negocioId, 'fechaPercepcion');
+        allow delete: if esMiembro(negocioId) && mesAbiertoAlBorrar(negocioId, 'fechaPercepcion');
       }
 
       match /egresos/{egresoId} {
         allow read: if esMiembro(negocioId);
         allow create: if esMiembro(negocioId) && firmaValida() && montoValido() &&
           pagadorValido(negocioId) && request.resource.data.tieneComprobante is bool &&
-          comprobanteCoherente(negocioId, egresoId);
+          comprobanteCoherente(negocioId, egresoId) &&
+          mesAbiertoAlCrear(negocioId, 'fechaVencimiento');
         allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido() &&
           pagadorValido(negocioId) && request.resource.data.tieneComprobante is bool &&
-          comprobanteCoherente(negocioId, egresoId);
-        allow delete: if esMiembro(negocioId);
+          comprobanteCoherente(negocioId, egresoId) &&
+          mesAbiertoAlEditar(negocioId, 'fechaVencimiento');
+        allow delete: if esMiembro(negocioId) && mesAbiertoAlBorrar(negocioId, 'fechaVencimiento');
       }
 
       // Foto del ticket/factura de un egreso (mismo id que el egreso).
@@ -104,11 +136,43 @@ service cloud.firestore {
         allow create, update: if esMiembro(negocioId) &&
           existsAfter(egresoPath(negocioId, egresoId)) &&
           getAfter(egresoPath(negocioId, egresoId)).data.tieneComprobante == true &&
+          !mesCerrado(negocioId, getAfter(egresoPath(negocioId, egresoId)).data.fechaVencimiento) &&
           request.resource.data.keys().hasOnly(['imagen', 'subidoPor', 'subidoEn']) &&
           request.resource.data.subidoPor == request.auth.uid &&
           request.resource.data.imagen is string &&
           request.resource.data.imagen.size() <= 900000 &&
           request.resource.data.imagen.matches('^data:image/jpeg;base64,.*');
+      }
+
+      // Cierre de mes: crear = cerrar, borrar = reabrir. Nunca se edita.
+      match /cierres/{mes} {
+        allow read: if esMiembro(negocioId);
+        allow create: if esMiembro(negocioId) &&
+          mes.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+          request.resource.data.keys().hasOnly(['cerradoPor', 'cerradoPorNombre', 'cerradoEn']) &&
+          request.resource.data.cerradoPor == request.auth.uid &&
+          request.resource.data.cerradoPorNombre is string &&
+          request.resource.data.cerradoPorNombre.size() <= 60 &&
+          request.resource.data.cerradoEn == request.time;
+        allow delete: if esMiembro(negocioId);
+        allow update: if false;
+      }
+
+      // Historial de cambios: solo se agrega y se lee. Nadie lo edita ni
+      // lo borra desde la app (ni siquiera quien lo escribió).
+      match /historial/{entradaId} {
+        allow read: if esMiembro(negocioId);
+        allow create: if esMiembro(negocioId) &&
+          request.resource.data.keys().hasOnly(['accion', 'coleccion', 'docId', 'descripcion', 'monto', 'uid', 'nombre', 'fecha']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.accion in ['crear', 'editar', 'borrar', 'cerrar-mes', 'reabrir-mes'] &&
+          request.resource.data.coleccion in ['ingresos', 'egresos', 'cierres'] &&
+          request.resource.data.docId is string && request.resource.data.docId.size() <= 100 &&
+          request.resource.data.descripcion is string && request.resource.data.descripcion.size() <= 120 &&
+          request.resource.data.nombre is string && request.resource.data.nombre.size() <= 60 &&
+          request.resource.data.monto is number &&
+          request.resource.data.fecha == request.time;
+        allow update, delete: if false;
       }
 
       match /errores/{errorId} {

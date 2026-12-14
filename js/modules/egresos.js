@@ -15,6 +15,9 @@ import { reportError } from "../utils/errors.js";
 import { showToast } from "../utils/toast.js";
 import { comprimirFoto } from "../utils/image.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
+import { suscribirPorMes } from "../utils/month-sub.js";
+import { pintarPaginado } from "../utils/paginar.js";
+import { montarAvisoCierre } from "../components/aviso-cierre.js";
 
 const CATEGORIAS = ["Insumos médicos", "Limpieza", "Agua", "Renta", "Luz", "Internet", "Sueldos", "Mantenimiento", "Papelería", "Otro"];
 const FORMAS = ["Domiciliado", "Efectivo", "Transferencia", "Tarjeta"];
@@ -24,6 +27,8 @@ export function renderEgresos(container, ctx) {
   let allRecords = [];
   let statusFilter = "todos"; // todos | pagado | pendiente
   let duplicating = false;
+  let cerrado = false; // mes visible cerrado (ver components/aviso-cierre.js)
+  let paginas = { paginas: 1 }; // "Ver más" (utils/paginar.js)
 
   container.innerHTML = `
     <div class="view-header">
@@ -42,6 +47,7 @@ export function renderEgresos(container, ctx) {
       </div>
       <button type="button" id="eg-duplicate" class="btn btn-secondary btn-sm">${icon("copy")} Duplicar mes anterior</button>
     </div>
+    <div id="eg-cierre" hidden></div>
     <div id="eg-list" class="record-list stagger"></div>
     <button type="button" class="fab" id="eg-fab" aria-label="Agregar egreso">${icon("plus")}</button>
   `;
@@ -70,8 +76,7 @@ export function renderEgresos(container, ctx) {
       return;
     }
 
-    listEl.innerHTML = records
-      .map((r) => {
+    pintarPaginado(listEl, records, (r) => {
         const isPaid = r.estado === "Pagado";
         const days = daysUntil(r.fechaVencimiento);
         let dueHint = formatDate(r.fechaVencimiento);
@@ -97,8 +102,7 @@ export function renderEgresos(container, ctx) {
         <div class="record-amount">${formatCurrency(r.monto)}</div>
         <span class="record-chevron">${icon("chevronRight")}</span>
       </div>`;
-      })
-      .join("");
+      }, { estado: paginas });
   }
 
   function openForm(record) {
@@ -117,7 +121,7 @@ export function renderEgresos(container, ctx) {
 
     const html = `
       <div class="modal-header">
-        <h3 class="modal-title">${isEdit ? "Editar egreso" : "Nuevo egreso"}</h3>
+        <h3 class="modal-title">${cerrado ? "Ver egreso (mes cerrado)" : isEdit ? "Editar egreso" : "Nuevo egreso"}</h3>
         <button type="button" class="btn-icon" id="modal-close" aria-label="Cerrar">${icon("close")}</button>
       </div>
       <form id="eg-form" novalidate>
@@ -156,7 +160,7 @@ export function renderEgresos(container, ctx) {
           <div class="receipt-box">
             <img id="f-foto-preview" class="receipt-preview" alt="Comprobante" hidden />
             <div class="u-flex u-gap-2" style="flex-wrap:wrap;">
-              <button type="button" id="f-foto-btn" class="btn btn-secondary btn-sm">${icon("camera")} ${record?.tieneComprobante ? "Cambiar foto" : "Tomar o elegir foto"}</button>
+              <button type="button" id="f-foto-btn" class="btn btn-secondary btn-sm" ${cerrado ? "hidden" : ""}>${icon("camera")} ${record?.tieneComprobante ? "Cambiar foto" : "Tomar o elegir foto"}</button>
               ${record?.tieneComprobante ? `<button type="button" id="f-foto-ver" class="btn btn-secondary btn-sm">${icon("receipt")} Ver comprobante</button>` : ""}
             </div>
             <span class="field-hint" id="f-foto-status">${record?.tieneComprobante ? "Este gasto ya tiene comprobante." : "Sin comprobante todavía."}</span>
@@ -180,15 +184,20 @@ export function renderEgresos(container, ctx) {
         </label>
         ${isEdit && record.capturadoPorNombre ? `<p class="field-hint">Capturado por ${escapeHtml(record.capturadoPorNombre)}.</p>` : ""}
 
-        <div class="modal-actions">
+        ${cerrado
+          ? `<p class="aviso-cierre">${icon("lock")}<span>El mes está cerrado: solo puedes consultar este gasto.</span></p>`
+          : `<div class="modal-actions">
           ${isEdit ? `<button type="button" id="f-delete" class="btn btn-danger">${icon("trash")} Eliminar</button>` : ""}
           <button type="submit" class="btn btn-primary">${isEdit ? "Guardar" : "Agregar"}</button>
-        </div>
+        </div>`}
       </form>
     `;
 
     openModal(html, {
       onMount(sheet, close) {
+        // v16: mes cerrado = solo lectura. Se bloquean los campos para que no
+        // parezca que se puede editar (el servidor igual lo rechazaría).
+        if (cerrado) sheet.querySelectorAll("input, textarea, select, .chip-group button, .segmented button").forEach((el) => { el.disabled = true; });
         sheet.querySelector("#modal-close").addEventListener("click", close);
 
         // Un gasto nuevo entra como "Pagado": lo normal es registrar dinero
@@ -328,7 +337,7 @@ export function renderEgresos(container, ctx) {
         deleteBtn?.addEventListener("click", async () => {
           if (!confirm("¿Eliminar este egreso? Esta acción no se puede deshacer.")) return;
           try {
-            await repo.deleteEgreso(record.id);
+            await repo.deleteEgreso(record.id, record);
             showToast("Egreso eliminado", "success");
             close();
           } catch (err) {
@@ -396,6 +405,7 @@ export function renderEgresos(container, ctx) {
     const btn = e.target.closest("button[data-value]");
     if (!btn) return;
     statusFilter = btn.dataset.value;
+    paginas = { paginas: 1 };
     filterEl.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
     paintList();
   });
@@ -407,20 +417,30 @@ export function renderEgresos(container, ctx) {
     setActiveMonth(shiftMonthKey(appState.activeMonth, 1));
   });
 
-  const unsubscribeRepo = repo.subscribeEgresos((records) => {
+  // Mes visible + el anterior (lo usa "Duplicar mes anterior").
+  const unsubscribeRepo = suscribirPorMes(repo.subscribeEgresos, 1, (records) => {
     allRecords = records;
     paintList();
   });
   const unsubscribeState = onStateChange(() => {
+    paginas = { paginas: 1 }; // otro mes: volver a la primera página
     paintMonthLabel();
     paintList();
   });
 
   paintMonthLabel();
 
+  // Mes cerrado: se oculta "+" y "Duplicar", y el formulario queda de solo lectura.
+  const unsubscribeCierre = montarAvisoCierre(container.querySelector("#eg-cierre"), repo, (estaCerrado) => {
+    cerrado = estaCerrado;
+    container.querySelector("#eg-fab").hidden = cerrado;
+    duplicateBtn.hidden = cerrado;
+  });
+
   return () => {
     unsubscribeRepo();
     unsubscribeState();
+    unsubscribeCierre();
   };
 }
 

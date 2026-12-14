@@ -4,9 +4,15 @@
 // desde el primer mes con datos, y desglose por categoría.
 // ============================================================
 
-import { formatCurrency, monthKey, monthLabel, shiftMonthKey } from "../utils/format.js";
+import { formatCurrency, monthKey, monthLabel, shiftMonthKey, currentMonthKey } from "../utils/format.js";
 import { icon } from "../utils/icons.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
+import { suscribirPorMes } from "../utils/month-sub.js";
+import { MOSTRAR_INGRESOS } from "../config.js";
+import { pintarDeudas } from "../components/deudas.js";
+import { pintarPorVencer } from "../components/por-vencer.js";
+
+const MESES_GRAFICA = 6;
 
 const PALETTE = ["#0a84ff", "#ff9f0a", "#30d158", "#bf5af2", "#64d2ff", "#ff375f", "#5e5ce6", "#ffd60a"];
 
@@ -28,20 +34,27 @@ export function renderDashboard(container, ctx) {
       </div>
     </div>
 
-    <div class="metrics-grid" id="dash-metrics"></div>
+    <div class="card breakdown-card vence-card" id="dash-vence" hidden></div>
+
+    <div class="metrics-grid${MOSTRAR_INGRESOS ? "" : " tres"}" id="dash-metrics"></div>
 
     <div class="card breakdown-card socios-card">
       <h3>${icon("users")} ¿Quién puso dinero este mes?</h3>
       <div id="dash-socios"></div>
     </div>
 
+    <div class="card breakdown-card socios-card">
+      <h3>${icon("handshake")} ¿Quién le debe a quién?</h3>
+      <div id="dash-deudas"></div>
+    </div>
+
     <div class="card chart-card">
-      <h3>Comparativa mes a mes</h3>
+      <h3>Comparativa de los últimos 6 meses</h3>
       <div class="chart-wrap"><canvas id="dash-chart"></canvas></div>
     </div>
 
-    <div class="breakdown-grid">
-      <div class="card breakdown-card">
+    <div class="breakdown-grid${MOSTRAR_INGRESOS ? "" : " una-col"}">
+      <div class="card breakdown-card" ${MOSTRAR_INGRESOS ? "" : "hidden"}>
         <h3>Ingresos por categoría</h3>
         <div id="dash-breakdown-ingresos"></div>
       </div>
@@ -58,6 +71,8 @@ export function renderDashboard(container, ctx) {
   const breakdownEgEl = container.querySelector("#dash-breakdown-egresos");
   const canvas = container.querySelector("#dash-chart");
   const sociosEl = container.querySelector("#dash-socios");
+  const deudasEl = container.querySelector("#dash-deudas");
+  const venceEl = container.querySelector("#dash-vence");
 
   function paintMonthLabel() {
     monthLabelEl.textContent = monthLabel(appState.activeMonth);
@@ -74,12 +89,31 @@ export function renderDashboard(container, ctx) {
     const gastosPendientes = sum(egresosMes.filter((r) => r.estado !== "Pagado"), "monto");
     const balance = totalIngresos - totalGastos;
 
-    metricsEl.innerHTML = `
-      <div class="metric-card card fade-in-up">
+    const sinComprobante = egresosMes.filter((r) => r.estado === "Pagado" && !r.tieneComprobante);
+
+    // Con Ingresos oculto (config.js) se cambian esas 2 tarjetas por
+    // "Sin comprobante" y "Socios con gastos", que sí sirven a la clínica.
+    const tarjetaIngresos = MOSTRAR_INGRESOS
+      ? `<div class="metric-card card fade-in-up">
         <span class="metric-label">${icon("income")} Ingresos del mes</span>
         <span class="metric-value">${formatCurrency(totalIngresos)}</span>
         <span class="metric-sub">${ingresosMes.length} registro${ingresosMes.length === 1 ? "" : "s"}</span>
-      </div>
+      </div>`
+      : `<div class="metric-card card fade-in-up">
+        <span class="metric-label">${icon("receipt")} Sin comprobante</span>
+        <span class="metric-value">${formatCurrency(sum(sinComprobante, "monto"))}</span>
+        <span class="metric-sub">${sinComprobante.length} gasto${sinComprobante.length === 1 ? "" : "s"} pagado${sinComprobante.length === 1 ? "" : "s"} sin ticket</span>
+      </div>`;
+    const tarjetaBalance = MOSTRAR_INGRESOS
+      ? `<div class="metric-card card fade-in-up ${balance >= 0 ? "balance-positive" : "balance-negative"}">
+        <span class="metric-label">${icon("scale")} Balance del mes</span>
+        <span class="metric-value">${formatCurrency(balance)}</span>
+        <span class="metric-sub">Ingresos − gastos (pagados y pendientes)</span>
+      </div>`
+      : "";
+
+    metricsEl.innerHTML = `
+      ${tarjetaIngresos}
       <div class="metric-card card fade-in-up">
         <span class="metric-label">${icon("expense")} Gastos del mes</span>
         <span class="metric-value">${formatCurrency(totalGastos)}</span>
@@ -90,11 +124,7 @@ export function renderDashboard(container, ctx) {
         <span class="metric-value">${formatCurrency(gastosPagados)}</span>
         <span class="metric-sub">Pendiente: ${formatCurrency(gastosPendientes)}</span>
       </div>
-      <div class="metric-card card fade-in-up ${balance >= 0 ? "balance-positive" : "balance-negative"}">
-        <span class="metric-label">${icon("scale")} Balance del mes</span>
-        <span class="metric-value">${formatCurrency(balance)}</span>
-        <span class="metric-sub">Ingresos − gastos (pagados y pendientes)</span>
-      </div>
+      ${tarjetaBalance}
     `;
   }
 
@@ -143,9 +173,9 @@ export function renderDashboard(container, ctx) {
       return;
     }
 
-    const months = [...new Set([...ingresos.map((r) => monthKey(r.fechaPercepcion)), ...egresos.map((r) => monthKey(r.fechaVencimiento))])]
-      .filter(Boolean)
-      .sort();
+    // Los últimos MESES_GRAFICA meses hasta el mes visible (aunque alguno
+    // esté vacío), que es justo lo que se descargó de Firestore.
+    const months = Array.from({ length: MESES_GRAFICA }, (_, i) => shiftMonthKey(appState.activeMonth, i - (MESES_GRAFICA - 1)));
 
     const labels = months.map((m) => {
       const [year, month] = m.split("-").map(Number);
@@ -165,7 +195,7 @@ export function renderDashboard(container, ctx) {
       data: {
         labels,
         datasets: [
-          { label: "Ingresos", data: ingresosData, backgroundColor: "#0a84ff", borderRadius: 6, maxBarThickness: 28 },
+          ...(MOSTRAR_INGRESOS ? [{ label: "Ingresos", data: ingresosData, backgroundColor: "#0a84ff", borderRadius: 6, maxBarThickness: 28 }] : []),
           { label: "Gastos", data: gastosData, backgroundColor: "#ff9f0a", borderRadius: 6, maxBarThickness: 28 },
         ],
       },
@@ -241,13 +271,18 @@ export function renderDashboard(container, ctx) {
   function paintMonthDependent() {
     paintMetrics();
     paintSocios();
+    const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
+    pintarDeudas(deudasEl, egresosMes, repo.socios());
+    // El recordatorio solo tiene sentido viendo el mes actual.
+    if (appState.activeMonth === currentMonthKey()) pintarPorVencer(venceEl, egresos);
+    else venceEl.hidden = true;
     paintBreakdown(breakdownIngEl, ingresos.filter((r) => monthKey(r.fechaPercepcion) === appState.activeMonth), "monto", "Sin ingresos este mes.");
     paintBreakdown(breakdownEgEl, egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth), "monto", "Sin gastos este mes.");
   }
 
-  // La gráfica compara TODOS los meses con datos, no solo el mes activo:
-  // solo hace falta reconstruirla cuando cambian los datos, no al navegar
-  // entre meses con las flechas.
+  // La gráfica se reconstruye cuando llegan datos nuevos. Al cambiar de
+  // mes con las flechas, month-sub.js pide el nuevo rango a Firestore y
+  // al llegar esos datos se vuelve a dibujar.
   function paintAll() {
     paintMonthDependent();
     if (ingresosReady && egresosReady) paintChart();
@@ -272,12 +307,16 @@ export function renderDashboard(container, ctx) {
     setActiveMonth(shiftMonthKey(appState.activeMonth, 1));
   });
 
-  const unsubIngresos = repo.subscribeIngresos((records) => {
-    ingresos = records;
-    ingresosReady = true;
-    paintAll();
-  });
-  const unsubEgresos = repo.subscribeEgresos((records) => {
+  // Inicio: mes visible + 5 anteriores (la gráfica muestra 6 meses).
+  // Con Ingresos oculto ni siquiera se leen (ahorra lecturas de Firebase).
+  const unsubIngresos = MOSTRAR_INGRESOS
+    ? suscribirPorMes(repo.subscribeIngresos, MESES_GRAFICA - 1, (records) => {
+        ingresos = records;
+        ingresosReady = true;
+        paintAll();
+      })
+    : (() => { ingresosReady = true; return () => {}; })();
+  const unsubEgresos = suscribirPorMes(repo.subscribeEgresos, MESES_GRAFICA - 1, (records) => {
     egresos = records;
     egresosReady = true;
     paintAll();

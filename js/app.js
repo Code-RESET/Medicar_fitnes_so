@@ -280,15 +280,10 @@ function enterApp(user, repo, name) {
   initRouter({ user, repo });
 }
 
-// ---------- Solo celular ----------
-// El <html data-device-ok> ya lo puso el script inline de index.html
-// antes del primer paint (evita el parpadeo). Si está bloqueado, ni
-// siquiera cargamos Firebase — no hace falta en una pantalla de aviso.
-function isBlockedByDevice() {
-  return document.documentElement.dataset.deviceOk === "0";
-}
-
-if (!isBlockedByDevice()) {
+// ---------- Arranque ----------
+// v16: se quitó el bloqueo "solo celular". La app funciona en celular,
+// tablet y PC (en pantallas anchas usa la barra lateral, ver app.css).
+{
   loadAuth()
     .then(({ watchAuthState }) => {
       watchAuthState((user) => {
@@ -315,13 +310,3 @@ if (!isBlockedByDevice()) {
     });
 }
 
-// Recalcula si cambia el tamaño de ventana (ej. alguien prueba
-// redimensionando en escritorio). Recargar es más simple y seguro
-// que tratar de arrancar/desarmar el flujo de auth a medio camino.
-let deviceGateBlockedAtLoad = isBlockedByDevice();
-window.addEventListener("resize", () => {
-  const small = Math.min(window.innerWidth, window.innerHeight);
-  const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-  const blockedNow = !(touch && small <= 480);
-  if (blockedNow !== deviceGateBlockedAtLoad) location.reload();
-});

@@ -76,3 +76,11 @@ export function daysUntil(date) {
   target.setHours(0, 0, 0, 0);
   return Math.round((target - today) / 86400000);
 }
+
+// Rango de fechas [desde, hasta) que cubre el mes `key` y los
+// `mesesAtras` meses anteriores. Se usa para pedirle a Firestore SOLO
+// esos documentos (ver data/firestore-repo.js).
+export function monthRange(key, mesesAtras = 0) {
+  const [y, m] = key.split("-").map(Number);
+  return { desde: new Date(y, m - 1 - mesesAtras, 1), hasta: new Date(y, m, 1) };
+}
