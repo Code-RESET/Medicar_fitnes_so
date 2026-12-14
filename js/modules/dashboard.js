@@ -8,7 +8,7 @@ import { formatCurrency, monthKey, monthLabel, shiftMonthKey, currentMonthKey } 
 import { icon } from "../utils/icons.js";
 import { appState, setActiveMonth, onStateChange } from "../state.js";
 import { suscribirPorMes } from "../utils/month-sub.js";
-import { MOSTRAR_INGRESOS } from "../config.js";
+import { MOSTRAR_INGRESOS, MOSTRAR_POR_VENCER } from "../config.js";
 import { pintarDeudas } from "../components/deudas.js";
 import { pintarPorVencer } from "../components/por-vencer.js";
 
@@ -274,7 +274,7 @@ export function renderDashboard(container, ctx) {
     const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
     pintarDeudas(deudasEl, egresosMes, repo.socios());
     // El recordatorio solo tiene sentido viendo el mes actual.
-    if (appState.activeMonth === currentMonthKey()) pintarPorVencer(venceEl, egresos);
+    if (MOSTRAR_POR_VENCER && appState.activeMonth === currentMonthKey()) pintarPorVencer(venceEl, egresos);
     else venceEl.hidden = true;
     paintBreakdown(breakdownIngEl, ingresos.filter((r) => monthKey(r.fechaPercepcion) === appState.activeMonth), "monto", "Sin ingresos este mes.");
     paintBreakdown(breakdownEgEl, egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth), "monto", "Sin gastos este mes.");

@@ -185,7 +185,8 @@ revisarlos en Firebase Console).
   las reglas siguen; poner `true` lo regresa al menú, Inicio, Reportes y Excel.
 - **¿Quién le debe a quién?** (`logic/liquidacion.js`): lo pagado de la bolsa de
   cada socio (estado Pagado, sin contar la caja) se reparte en partes iguales.
-- **Recordatorio**: pendientes que vencen en ≤ 5 días o ya vencidos, en Inicio.
+- **Recordatorio** ("Por pagar pronto"): apagado por ahora (`MOSTRAR_POR_VENCER = false`
+  en `js/config.js`, a pedido de Angel); el código sigue listo.
 - **Cierre de mes**: `cierres/{AAAA-MM}`. Las reglas rechazan crear, editar o
   borrar ingresos/egresos/comprobantes con fecha en un mes cerrado (también mover
   un registro hacia o desde ese mes). Reabrir = borrar el doc de cierre.

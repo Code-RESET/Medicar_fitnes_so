@@ -9,5 +9,10 @@
 
 export const MOSTRAR_INGRESOS = false;
 
+// MOSTRAR_POR_VENCER (v17): tarjeta "Por pagar pronto" en Inicio.
+// Angel pidió dejarla apagada por ahora; el código sigue en
+// components/por-vencer.js. Para activarla: `true`.
+export const MOSTRAR_POR_VENCER = false;
+
 // Cuántos días antes del vencimiento se avisa de un gasto pendiente.
 export const DIAS_AVISO_VENCIMIENTO = 5;
