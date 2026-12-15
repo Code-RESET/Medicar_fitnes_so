@@ -1,5 +1,5 @@
 // ============================================================
-// firestore.rules — Medicar para 3 socios (negocio compartido)
+// firestore.rules — Medicar para socios (negocio compartido; 2, 3 o más)
 //
 // Estructura:
 //   negocios/{negocioId}                { nombre, miembros: [uid1, uid2, uid3], nombres: {uid: "Ana"} }
@@ -12,7 +12,7 @@
 //   negocios/{negocioId}/historial/{id}     quién cambió qué y cuándo (v16)
 //
 // Regla de oro: solo quien está en `miembros` del negocio puede leer o
-// escribir sus datos. Los 3 socios tienen el MISMO nivel de acceso.
+// escribir sus datos. Todos los socios tienen el MISMO nivel de acceso.
 // El documento del negocio (quién es miembro) solo se edita a mano en
 // Firebase Console: desde la app nadie puede agregarse a sí mismo.
 //

@@ -3,7 +3,7 @@
 //
 // Botón para "congelar" el mes visible (ver data/cierres.js) o para
 // reabrirlo si hay que corregir algo. Pide confirmación porque afecta
-// a los 3 socios, y ambas acciones quedan en el Historial.
+// a todos los socios, y ambas acciones quedan en el Historial.
 // ============================================================
 
 import { appState, onStateChange } from "../state.js";
