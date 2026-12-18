@@ -217,7 +217,12 @@ function paintUser(user, name) {
   document.getElementById("drawer-avatar").textContent = label.charAt(0).toUpperCase() || "?";
   document.getElementById("drawer-name").textContent = label;
   document.getElementById("drawer-email").textContent = email;
+  // v18: chip con el nombre en el encabezado del celular
+  document.getElementById("user-chip-avatar").textContent = label.charAt(0).toUpperCase() || "?";
+  document.getElementById("user-chip-name").textContent = label;
+  document.getElementById("user-chip-header").title = email;
 }
+document.getElementById("user-chip-header")?.addEventListener("click", () => setDrawer(true));
 
 // ---------- Sesión compartida (3 socios, mismos datos) ----------
 // Paso nuevo respecto a Medicar v1: después del login hay que
@@ -279,6 +284,12 @@ async function startSharedSession(user) {
 // ---------- Arranque de la app autenticada ----------
 function enterApp(user, repo, name) {
   appState.user = user;
+  appState.userName = name;
+  // v18: bienvenida solo al iniciar sesión (no en cada recarga de la app)
+  if (sessionStorage.getItem("medicar-bienvenida") !== user.uid) {
+    sessionStorage.setItem("medicar-bienvenida", user.uid);
+    showToast(`Hola, ${name}. Sesión iniciada`, "success");
+  }
   appState.repo = repo;
   paintUser(user, name);
   showScreen("app");
@@ -302,6 +313,8 @@ function enterApp(user, repo, name) {
           setDrawer(false);
           retryUser = null;
           appState.user = null;
+          appState.userName = "";
+          sessionStorage.removeItem("medicar-bienvenida");
           appState.repo = null;
           setErrorSink(null);
           setActiveMonth(currentMonthKey());

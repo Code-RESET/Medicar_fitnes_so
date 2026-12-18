@@ -146,6 +146,39 @@
 
 .app-header-brand img { width: 26px; height: 26px; border-radius: 7px; }
 
+/* v18: chip "quién está dentro" en el encabezado del celular */
+.app-header-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  background: var(--bg-card-solid);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.user-chip-avatar {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.user-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saludo { margin: 0 0 4px; color: var(--text-dim); font-size: 0.95rem; }
+.saludo strong { color: var(--text); }
+
 .app-version {
   font-size: 0.68rem;
   font-weight: 600;

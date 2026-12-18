@@ -11,6 +11,7 @@ const listeners = new Set();
 
 export const appState = {
   user: null,
+  userName: "", // v18: nombre del socio (de negocios/{id}.nombres)
   repo: null,
   activeMonth: currentMonthKey(),
 };

@@ -25,6 +25,7 @@ export function renderDashboard(container, ctx) {
   let egresosReady = false;
 
   container.innerHTML = `
+    ${appState.userName ? `<p class="saludo">${saludoHora()}, <strong>${escapeSaludo(appState.userName)}</strong></p>` : ""}
     <div class="view-header">
       <h2 class="view-title">Inicio</h2>
       <div class="month-filter">
@@ -345,4 +346,13 @@ function sum(records, key) {
 
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// v18: saludo según la hora del teléfono ("Buenos días, Efrén").
+function saludoHora() {
+  const h = new Date().getHours();
+  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+}
+function escapeSaludo(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }

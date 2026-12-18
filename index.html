@@ -102,7 +102,12 @@
         <span class="theme-toggle-icon"></span>
       </button>
     </div>
-    <img src="assets/logo-mark.png" alt="Medicar" class="login-logo" />
+    <!-- v18: logo animado (entrada + latido suave). Ver login.css -->
+    <div class="login-logo-wrap" aria-hidden="false">
+      <span class="login-logo-ring"></span>
+      <span class="login-logo-ring login-logo-ring-2"></span>
+      <img src="assets/logo-mark.png" alt="Medicar" class="login-logo" />
+    </div>
     <h1 class="login-title">Medicar</h1>
     <p class="login-subtitle">Control financiero entre socios</p>
 
@@ -169,9 +174,16 @@
         <span>Medicar</span>
         <span class="app-version" id="app-version-header"></span>
       </div>
-      <button type="button" id="menu-btn" class="btn-icon" aria-label="Abrir menú" aria-expanded="false" aria-controls="app-drawer">
-        <span data-icon="menu"></span>
-      </button>
+      <div class="app-header-right">
+        <!-- v18: quién tiene la sesión abierta (tocar abre el menú) -->
+        <button type="button" id="user-chip-header" class="user-chip" aria-label="Sesión abierta. Abrir menú">
+          <span class="user-chip-avatar" id="user-chip-avatar">?</span>
+          <span class="user-chip-name" id="user-chip-name"></span>
+        </button>
+        <button type="button" id="menu-btn" class="btn-icon" aria-label="Abrir menú" aria-expanded="false" aria-controls="app-drawer">
+          <span data-icon="menu"></span>
+        </button>
+      </div>
     </header>
 
     <main id="app-content" class="app-content"></main>
