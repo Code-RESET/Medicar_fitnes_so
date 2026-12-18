@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Manual de Usuario — Medicar</title>
+<link rel="icon" href="assets/favicon-32.png" />
+<style>
+  :root {
+    --dark: #0b0b10;
+    --dark-2: #161622;
+    --orange: #ff8a3d;
+    --blue: #4fa3f7;
+    --text: #1d1d1f;
+    --text-dim: #6e6e73;
+    --bg: #f7f7f9;
+    --card: #ffffff;
+    --border: #e6e6ea;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  a { color: var(--blue); }
+
+  header.manual-header {
+    background: linear-gradient(135deg, var(--dark) 0%, var(--dark-2) 55%, #1d2a4a 100%);
+    color: #fff;
+    padding: 56px 24px 64px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  header.manual-header::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 600px 300px at 50% 0%, rgba(79, 163, 247, 0.25), transparent 60%);
+  }
+  header.manual-header img {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    margin-bottom: 18px;
+    position: relative;
+  }
+  header.manual-header h1 {
+    margin: 0 0 8px;
+    font-size: 2rem;
+    letter-spacing: -0.02em;
+    position: relative;
+  }
+  header.manual-header p {
+    margin: 0;
+    color: #c8c8d4;
+    font-size: 1.05rem;
+    position: relative;
+  }
+  .header-badge {
+    display: inline-block;
+    margin-top: 20px;
+    padding: 6px 16px;
+    border-radius: 100px;
+    background: linear-gradient(90deg, var(--orange), #ffb066);
+    color: #1d1d1f;
+    font-weight: 700;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    position: relative;
+  }
+
+  nav.toc {
+    max-width: 760px;
+    margin: -32px auto 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.08);
+    padding: 20px 24px;
+    position: relative;
+    z-index: 2;
+  }
+  nav.toc h2 { margin: 0 0 10px; font-size: 0.95rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  nav.toc ol { margin: 0; padding-left: 20px; columns: 2; gap: 24px; }
+  nav.toc li { margin-bottom: 6px; font-size: 0.92rem; }
+  nav.toc a { text-decoration: none; color: var(--text); font-weight: 600; }
+  nav.toc a:hover { color: var(--blue); }
+
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 80px; }
+
+  section.block { margin-bottom: 52px; }
+  section.block h2 {
+    font-size: 1.4rem;
+    margin: 0 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  section.block .section-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--blue), #7fc4ff);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  section.block > p.lead { color: var(--text-dim); margin: 0 0 20px; }
+
+  ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  ol.steps li {
+    counter-increment: step;
+    position: relative;
+    padding: 4px 0 20px 44px;
+    border-left: 2px solid var(--border);
+    margin-left: 15px;
+  }
+  ol.steps li:last-child { border-left-color: transparent; padding-bottom: 0; }
+  ol.steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: -17px;
+    top: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--orange);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(255, 138, 61, 0.35);
+  }
+  ol.steps strong { display: block; margin-bottom: 2px; }
+  ol.steps span.step-detail { color: var(--text-dim); font-size: 0.92rem; }
+
+  .box {
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 18px 0;
+    font-size: 0.92rem;
+    border-left: 4px solid;
+  }
+  .box-nota { background: rgba(79, 163, 247, 0.08); border-color: var(--blue); }
+  .box-importante { background: rgba(255, 138, 61, 0.1); border-color: var(--orange); }
+  .box > strong:first-child { display: block; margin-bottom: 4px; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.05em; }
+  .box-nota > strong:first-child { color: var(--blue); }
+  .box-importante > strong:first-child { color: #d9701f; }
+
+  .card-row { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 18px 0; }
+  @media (min-width: 600px) { .card-row { grid-template-columns: 1fr 1fr; } }
+  .mini-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .mini-card h3 { margin: 0 0 6px; font-size: 0.98rem; }
+  .mini-card p { margin: 0; color: var(--text-dim); font-size: 0.88rem; }
+
+  details.faq {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 10px;
+  }
+  details.faq summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.95rem;
+    list-style: none;
+  }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::before {
+    content: "+";
+    display: inline-block;
+    width: 18px;
+    color: var(--orange);
+    font-weight: 900;
+  }
+  details.faq[open] summary::before { content: "–"; }
+  details.faq p { margin: 10px 0 0 28px; color: var(--text-dim); font-size: 0.9rem; }
+
+  .badge-status { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 700; padding: 3px 10px; border-radius: 100px; }
+  .badge-status.pagado { background: rgba(48,209,88,0.15); color: #1f9c46; }
+  .badge-status.pendiente { background: rgba(255,138,61,0.15); color: #d9701f; }
+
+  footer.support {
+    background: linear-gradient(135deg, var(--dark) 0%, var(--dark-2) 100%);
+    color: #fff;
+    padding: 48px 24px;
+    text-align: center;
+    margin-top: 40px;
+  }
+  footer.support img { width: 40px; height: 40px; border-radius: 10px; margin-bottom: 14px; }
+  footer.support h2 { margin: 0 0 8px; font-size: 1.2rem; }
+  footer.support p { color: #b8b8c4; margin: 0 0 18px; font-size: 0.9rem; }
+  footer.support .contact-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  footer.support .contact-pill {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.14);
+    padding: 8px 16px;
+    border-radius: 100px;
+    font-size: 0.85rem;
+    color: #fff;
+    text-decoration: none;
+  }
+  footer.support .fineprint { margin-top: 24px; font-size: 0.72rem; color: #7c7c8a; }
+
+  table.schema { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 14px 0; }
+  table.schema th, table.schema td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  table.schema th { color: var(--text-dim); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+
+  .screenshot-row {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 20px 0 4px;
+  }
+  .screenshot-row figure {
+    margin: 0;
+    max-width: 260px;
+  }
+  .screenshot-row img {
+    width: 100%;
+    display: block;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.12);
+  }
+  .screenshot-row figcaption {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+
+<header class="manual-header">
+  <img src="assets/code-reset-badge.png" alt="Code-Reset" />
+  <h1>Manual de Usuario — Medicar</h1>
+  <p>Control financiero entre socios, paso a paso.</p>
+  <span class="header-badge">CODE-RESET · Software a medida</span>
+</header>
+
+<nav class="toc">
+  <h2>Contenido</h2>
+  <ol>
+    <li><a href="#acceso">Cómo entrar a la app</a></li>
+    <li><a href="#instalar">Instalar como app (PWA)</a></li>
+    <li><a href="#inicio">Módulo Inicio (métricas)</a></li>
+    <li><a href="#egresos">Módulo Egresos</a></li>
+    <li><a href="#reportes">Reportes y cierre de mes</a></li>
+    <li><a href="#historial">Historial de cambios</a></li>
+    <li><a href="#faq">Preguntas frecuentes</a></li>
+  </ol>
+</nav>
+
+<main>
+
+  <section class="block" id="acceso">
+    <h2><span class="section-num">1</span> Cómo entrar a la app</h2>
+    <p class="lead">Medicar es compartida entre los socios: cada uno tiene su propia cuenta (correo y contraseña) y todos ven la misma información. No hay registro: Code-Reset crea las cuentas.</p>
+    <ol class="steps">
+      <li><strong>Abre el enlace de la app</strong><span class="step-detail">El que te compartió Code-Reset (o el ícono en tu pantalla de inicio, si ya la instalaste).</span></li>
+      <li><strong>Toca "Iniciar sesión"</strong><span class="step-detail">En la pantalla de bienvenida.</span></li>
+      <li><strong>Escribe tu correo y contraseña</strong><span class="step-detail">Los que Code-Reset te dio al entregar el proyecto.</span></li>
+      <li><strong>Toca "Entrar"</strong><span class="step-detail">Si tus datos son correctos, verás el resumen del negocio de inmediato. Si aparece "Tu cuenta todavía no está dada de alta como socio", pide a Code-Reset que te agregue.</span></li>
+    </ol>
+    <div class="box box-importante">
+      <strong>Importante</strong>
+      No compartas tu correo y contraseña con nadie. Si crees que alguien más los tiene, avísale a Code-Reset para cambiarlos.
+    </div>
+    <div class="screenshot-row">
+      <figure>
+        <img src="assets/manual/pantalla-login.png" alt="Pantalla de inicio de sesión de Medicar" />
+        <figcaption>Pantalla de inicio de sesión</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="instalar">
+    <h2><span class="section-num">2</span> Instalar como app (PWA)</h2>
+    <p class="lead">Puedes agregar Medicar a tu pantalla de inicio, como cualquier app — sin pasar por la App Store ni Play Store.</p>
+    <div class="card-row">
+      <div class="mini-card">
+        <h3>📱 iPhone (Safari)</h3>
+        <p>Abre la app en Safari → toca el ícono de <strong>Compartir</strong> (el cuadrado con flecha hacia arriba) → <strong>"Agregar a pantalla de inicio"</strong> → Agregar.</p>
+      </div>
+      <div class="mini-card">
+        <h3>🤖 Android (Chrome / Samsung Internet)</h3>
+        <p>Abre la app → toca el menú (⋮) → <strong>"Instalar app"</strong> o <strong>"Agregar a pantalla de inicio"</strong> → Instalar.</p>
+      </div>
+    </div>
+    <div class="box box-nota">
+      <strong>Nota</strong>
+      Una vez instalada, la app abre en pantalla completa, sin la barra del navegador — se siente como cualquier app normal de tu teléfono.
+    </div>
+  </section>
+
+  <section class="block" id="inicio">
+    <h2><span class="section-num">3</span> Módulo Inicio (métricas)</h2>
+    <p class="lead">El resumen de los gastos de la clínica en el mes, de un vistazo.</p>
+    <ol class="steps">
+      <li><strong>Usa las flechas junto al mes</strong><span class="step-detail">Para moverte entre meses y ver el resumen de cada uno.</span></li>
+      <li><strong>Revisa las tarjetas</strong><span class="step-detail">Gastos pagados sin comprobante, total de gastos del mes y pagado contra pendiente.</span></li>
+      <li><strong>"¿Quién puso dinero este mes?"</strong><span class="step-detail">Cuánto pagó cada socio de su bolsa y cuánto salió de la caja del negocio. Solo cuentan los gastos marcados como Pagado.</span></li>
+      <li><strong>"¿Quién le debe a quién?"</strong><span class="step-detail">Lo que los socios pagaron de su bolsa se reparte en partes iguales. La tarjeta dice quién puso de más, quién debe y quién le paga a quién para quedar a mano.</span></li>
+      <li><strong>Consulta la gráfica y las categorías</strong><span class="step-detail">La gráfica compara los gastos de los últimos 6 meses; abajo, qué categorías pesan más en el mes.</span></li>
+    </ol>
+    <div class="box box-nota">
+      <strong>Nota</strong>
+      Lo que pagó la "Caja del negocio" no entra en "¿Quién le debe a quién?", porque ya es dinero de todos.
+    </div>
+    <div class="screenshot-row">
+      <figure>
+        <img src="assets/manual/pantalla-inicio.png" alt="Inicio de Medicar con tarjetas de resumen, quién puso dinero y gráfica" />
+        <figcaption>Inicio: resumen del mes</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="egresos">
+    <h2><span class="section-num">4</span> Módulo Egresos</h2>
+    <p class="lead">Aquí se registra cada gasto de la clínica: cuánto fue, quién lo pagó y su comprobante.</p>
+    <ol class="steps">
+      <li><strong>Revisa el punto de color</strong><span class="step-detail">Verde = <span class="badge-status pagado">Pagado</span>, naranja = <span class="badge-status pendiente">Pendiente</span>.</span></li>
+      <li><strong>Usa los filtros "Todos / Pendientes / Pagados"</strong><span class="step-detail">Para enfocarte en lo que aún debes pagar este mes.</span></li>
+      <li><strong>Toca el botón "+"</strong><span class="step-detail">Para agregar un gasto nuevo (agua, limpieza, insumos, renta...).</span></li>
+      <li><strong>Elige "¿Quién pagó?"</strong><span class="step-detail">Tu nombre si salió de tu bolsa, el de otro socio, o "Caja del negocio". Ya viene marcado tu nombre.</span></li>
+      <li><strong>Toca "Tomar foto"</strong><span class="step-detail">Fotografía el ticket o la factura. La foto se guarda junto con el gasto y todos los socios la pueden ver.</span></li>
+      <li><strong>Marca el estado</strong><span class="step-detail">Al crear o editar un gasto, elige si ya está "Pagado" o sigue "Pendiente".</span></li>
+      <li><strong>Toca cualquier gasto para editarlo o eliminarlo</strong><span class="step-detail">Por ejemplo, para marcarlo como pagado en cuanto lo liquides.</span></li>
+      <li><strong>¿Hay muchos gastos?</strong><span class="step-detail">La lista muestra 20 a la vez. Toca "Ver más" al final para ver los siguientes.</span></li>
+      <li><strong>¿Empezó un mes nuevo?</strong><span class="step-detail">Toca "Duplicar mes anterior" para copiar tus gastos fijos del mes pasado (renta, deudas...) sin volver a escribirlos — todos entran como "Pendiente" de nuevo.</span></li>
+    </ol>
+    <div class="box box-nota">
+      <strong>Nota</strong>
+      Los gastos se ordenan automáticamente por fecha de vencimiento — el más próximo a vencer siempre aparece primero. Y como cada gasto queda guardado en su mes exacto, usa "Duplicar mes anterior" en vez de volver a capturar tus gastos fijos cada mes.
+    </div>
+    <div class="screenshot-row">
+      <figure>
+        <img src="assets/manual/pantalla-egresos.png" alt="Lista de egresos en Medicar, con filtros Todos, Pendientes y Pagados" />
+        <figcaption>Lista de egresos, con filtro por estado</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/manual/formulario-egreso.png" alt="Formulario para agregar un nuevo egreso" />
+        <figcaption>Formulario para agregar o editar un gasto</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="reportes">
+    <h2><span class="section-num">5</span> Reportes y cierre de mes</h2>
+    <p class="lead">Descarga los reportes en Excel y cierra el mes cuando los socios estén de acuerdo.</p>
+    <ol class="steps">
+      <li><strong>Elige el mes con las flechas</strong><span class="step-detail">Todo lo de esta pestaña se refiere al mes elegido.</span></li>
+      <li><strong>"Descargar Excel del mes"</strong><span class="step-detail">Trae el resumen (incluye quién le debe a quién), la lista de gastos y la hoja "Por socio".</span></li>
+      <li><strong>"Gastos por socio"</strong><span class="step-detail">Elige a un socio o la caja y descarga solo lo que pagó esa persona.</span></li>
+      <li><strong>"Cerrar mes"</strong><span class="step-detail">Cuando revisen y estén de acuerdo, toquen "Cerrar". Desde ese momento nadie puede agregar, editar ni borrar gastos de ese mes.</span></li>
+      <li><strong>¿Hay que corregir algo?</strong><span class="step-detail">Toquen "Reabrir", corrijan y vuelvan a cerrar. Quién cerró y quién reabrió queda anotado en el Historial.</span></li>
+    </ol>
+    <div class="box box-importante">
+      <strong>Importante</strong>
+      Un mes cerrado muestra un aviso naranja con candado en Egresos. Los gastos se pueden consultar, pero no cambiar.
+    </div>
+  </section>
+
+  <section class="block" id="historial">
+    <h2><span class="section-num">6</span> Historial de cambios</h2>
+    <p class="lead">Cada gasto que se agrega, edita o borra queda anotado con quién lo hizo y cuándo.</p>
+    <ol class="steps">
+      <li><strong>Abre "Historial"</strong><span class="step-detail">En la barra de abajo, en el menú ☰ o en la barra lateral si usas computadora.</span></li>
+      <li><strong>Lee de arriba hacia abajo</strong><span class="step-detail">Lo más reciente aparece primero. Ejemplo: "Karen agregó Garrafones de agua · $1,000.00".</span></li>
+      <li><strong>Toca "Ver más"</strong><span class="step-detail">Para ver cambios más antiguos, de 20 en 20.</span></li>
+    </ol>
+    <div class="box box-nota">
+      <strong>Nota</strong>
+      El historial no se puede editar ni borrar desde la app, ni siquiera por los socios.
+    </div>
+  </section>
+
+  <section class="block" id="faq">
+    <h2><span class="section-num">7</span> Preguntas frecuentes</h2>
+
+    <details class="faq">
+      <summary>Olvidé mi contraseña, ¿qué hago?</summary>
+      <p>Contacta a Code-Reset (ver abajo) para restablecerla desde la consola de administración.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Puedo usarla en la computadora?</summary>
+      <p>Sí. Abre el mismo enlace en Chrome, Edge o Safari de tu computadora y entra con tu correo y contraseña. En pantalla grande el menú aparece a la izquierda.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Puedo usar la app en más de un teléfono?</summary>
+      <p>Sí. Con el mismo correo y contraseña puedes entrar desde cualquier dispositivo — los datos son los mismos en todos, porque viven en la nube (Firebase), no en el teléfono.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Funciona sin internet?</summary>
+      <p>Sí, para capturar. Si ya entraste antes en ese teléfono, la app abre sin señal y puedes agregar, editar o borrar gastos (también con foto del ticket). Arriba verás "Sin conexión · N cambios por subir". Cuando regrese la señal se suben solos; no cierres sesión mientras tanto. Si en ese rato otro socio cerró el mes, la app te avisa con un mensaje rojo qué gasto no se pudo subir, para que lo revisen. Cerrar o reabrir el mes sí necesita internet. Lo que ves sin señal es lo último que se descargó: los cambios de los otros socios aparecen cuando vuelve la red.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Puedo pedir un módulo nuevo más adelante?</summary>
+      <p>Sí — la app está diseñada para crecer. Cualquier módulo nuevo (por ejemplo, reportes anuales) se puede agregar sin tocar lo que ya funciona.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Quién puede ver los datos?</summary>
+      <p>Solo los socios dados de alta. Todos ven, agregan, editan y eliminan los mismos gastos, en tiempo real. Nadie fuera de la lista de socios puede entrar, aunque tenga cuenta.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Cómo sé qué socio capturó un registro?</summary>
+      <p>En cada gasto aparece, en la línea gris, quién lo pagó (por ejemplo "Pagó Miguel"). Y en "Historial" está quién lo capturó, lo editó o lo borró, con fecha y hora.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Dónde descargo los reportes en Excel?</summary>
+      <p>En la pestaña "Reportes" (abajo, o en el menú ☰ de arriba a la derecha). Elige el mes con las flechas y toca: "Descargar Excel del mes" para el reporte completo, o elige un socio en "Gastos por socio" para bajar solo lo que pagó esa persona. "Descargar respaldo" baja todo el historial.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Cómo sé cuánto puso cada socio en el mes?</summary>
+      <p>En Inicio, la tarjeta "¿Quién puso dinero este mes?" suma lo que pagó cada socio y la caja del negocio, y avisa en naranja cuántos gastos no tienen comprobante. El respaldo de Excel trae la hoja "Por socio" con el mismo resumen mes por mes.</p>
+    </details>
+    <details class="faq">
+      <summary>¿Qué pasa si un socio sale del negocio?</summary>
+      <p>Code-Reset lo quita de la lista de socios y pierde el acceso de inmediato. Lo que haya capturado se queda guardado.</p>
+    </details>
+  </section>
+
+</main>
+
+<footer class="support">
+  <img src="assets/code-reset-badge.png" alt="Code-Reset" />
+  <h2>¿Necesitas ayuda?</h2>
+  <p>Escríbele directo a Code-Reset — Ing. Luis Ángel Díaz Bernal.</p>
+  <div class="contact-row">
+    <a class="contact-pill" href="mailto:contacto@code-reset.mx">contacto@code-reset.mx</a>
+    <a class="contact-pill" href="mailto:anngeldb@gmail.com">anngeldb@gmail.com</a>
+  </div>
+  <p class="fineprint">Desarrollado por Ing. Luis Ángel Díaz Bernal — Compañía: CODE-RESET.</p>
+</footer>
+
+</body>
+</html>

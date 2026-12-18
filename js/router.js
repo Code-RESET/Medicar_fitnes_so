@@ -1,88 +1,103 @@
 // ============================================================
 // router.js
 // Router simple por hash (#/ruta). No recarga la página.
-// Cada módulo nuevo del proyecto se registra en MODULES abajo:
-// eso es lo único que hay que tocar para agregar una sección.
+//
+// Para agregar un módulo nuevo:
+//   1. Copiar js/modules/dashboard.js y renombrar.
+//   2. Escribir su render(container, ctx) -> función de limpieza opcional.
+//   3. Registrarlo aquí, en MODULES.
 // ============================================================
 
 import { renderDashboard } from "./modules/dashboard.js";
-import { renderGastos } from "./modules/gastos.js";
-import { renderMisGastos } from "./modules/mis-gastos.js";
-import { renderCatalogos } from "./modules/catalogos.js";
-import { reportarError } from "./utils/errores.js";
+import { renderIngresos } from "./modules/ingresos.js";
+import { renderEgresos } from "./modules/egresos.js";
+import { renderReportes } from "./modules/reportes.js";
+import { renderHistorial } from "./modules/historial.js";
+import { icon } from "./utils/icons.js";
+import { MOSTRAR_INGRESOS } from "./config.js";
 
-// path      -> texto después del # en la URL
-// label     -> texto del menú
-// render    -> función (container, sesion) que pinta la vista
-// soloAdmin -> si es true, el menú no lo muestra a socios normales.
-//              OJO: esto es solo visual; la protección real está
-//              en firestore.rules.
-const MODULES = [
-  { path: "dashboard", label: "Inicio", render: renderDashboard },
-  { path: "gastos", label: "Gastos", render: renderGastos },
-  { path: "mis-gastos", label: "Mis gastos", render: renderMisGastos },
-  { path: "catalogos", label: "Catálogos", render: renderCatalogos, soloAdmin: true },
-  // Pendientes por respuesta de Efrén: comparativa vs participación (duda 4),
-  // saldos entre socios (duda 3).
+// path   -> texto después del # en la URL
+// label  -> texto del menú de navegación
+// icon   -> nombre en utils/icons.js
+// render -> (container, ctx) => void | (() => void) función de limpieza
+const TODOS = [
+  { path: "dashboard", label: "Inicio", icon: "dashboard", render: renderDashboard },
+  { path: "ingresos", label: "Ingresos", icon: "income", render: renderIngresos, visible: MOSTRAR_INGRESOS },
+  { path: "egresos", label: "Egresos", icon: "expense", render: renderEgresos },
+  { path: "reportes", label: "Reportes", icon: "sheet", render: renderReportes },
+  { path: "historial", label: "Historial", icon: "history", render: renderHistorial },
 ];
 
-const nav = document.getElementById("app-nav");
+// Solo los módulos visibles (ver config.js: Ingresos se puede ocultar).
+const MODULES = TODOS.filter((m) => m.visible !== false);
+
 const content = document.getElementById("app-content");
+const sidebarNav = document.getElementById("sidebar-nav");
+const tabbarNav = document.getElementById("tabbar-nav");
+const drawerNav = document.getElementById("drawer-nav");
 
-// sesion = { user, perfil } ; perfil es el documento /socios/{uid}
-let sesion = null;
-let escuchando = false;
+let ctx = null;
+let cleanupCurrent = null;
 
-function modulosVisibles() {
-  const esAdmin = sesion?.perfil?.rol === "admin";
-  return MODULES.filter((m) => !m.soloAdmin || esAdmin);
+function navLinkSidebar(m) {
+  return `<a href="#/${m.path}" data-path="${m.path}">${icon(m.icon)}<span>${m.label}</span></a>`;
+}
+function navLinkTabbar(m) {
+  return `<a href="#/${m.path}" data-path="${m.path}">${icon(m.icon)}<span>${m.label}</span></a>`;
 }
 
 function buildNav() {
-  nav.innerHTML = modulosVisibles().map(
-    (m) => `<a href="#/${m.path}" data-path="${m.path}">${m.label}</a>`
-  ).join("");
+  sidebarNav.innerHTML = MODULES.map(navLinkSidebar).join("");
+  tabbarNav.innerHTML = MODULES.map(navLinkTabbar).join("");
+  if (drawerNav) drawerNav.innerHTML = MODULES.map(navLinkSidebar).join("");
 }
 
 function setActiveLink(path) {
-  nav.querySelectorAll("a").forEach((a) => {
+  document.querySelectorAll(".app-nav a, .app-tabbar a").forEach((a) => {
     a.classList.toggle("active", a.dataset.path === path);
   });
 }
 
-async function renderRoute() {
-  if (!sesion) return;
-  const visibles = modulosVisibles();
-  const path = location.hash.replace("#/", "") || visibles[0]?.path;
-  const mod = visibles.find((m) => m.path === path) || visibles[0];
-  if (!mod) return;
+function renderRoute() {
+  const path = location.hash.replace("#/", "") || MODULES[0].path;
+  const mod = MODULES.find((m) => m.path === path) || MODULES[0];
 
   setActiveLink(mod.path);
-  // Cada vista se pinta en un <div> nuevo. Si el usuario cambia de sección
-  // antes de que la anterior termine de cargar, la anterior escribe en un
-  // div que ya no está en pantalla y no "pisa" la vista nueva.
-  const vista = document.createElement("div");
-  vista.innerHTML = `<div class="cargando">Cargando…</div>`;
-  content.replaceChildren(vista);
-  try {
-    await mod.render(vista, sesion);
-  } catch (err) {
-    if (vista.isConnected) vista.innerHTML = `<p class="error-text">No se pudo cargar esta sección.</p>`;
-    reportarError(err, `router.${mod.path}`);
-  }
+
+  if (typeof cleanupCurrent === "function") cleanupCurrent();
+
+  content.classList.remove("view-enter");
+  content.innerHTML = "";
+  // eslint-disable-next-line no-unused-expressions
+  content.offsetWidth; // reinicia la animación de entrada
+  content.classList.add("view-enter");
+
+  cleanupCurrent = mod.render(content, ctx) || null;
+
+  // .view-enter anima con transform (translateY) y fill-mode "both", así
+  // que ese transform se queda aplicado en #app-content aun después de
+  // terminar la animación. Un elemento con transform activo se vuelve el
+  // "containing block" de sus descendientes position:fixed (ej. el FAB
+  // de Ingresos/Egresos), así que ese botón dejaba de fijarse a la
+  // pantalla y se fijaba al contenido que hace scroll. Se quita la clase
+  // al terminar la animación para no dejar el transform pegado.
+  content.addEventListener(
+    "animationend",
+    () => content.classList.remove("view-enter"),
+    { once: true }
+  );
 }
 
-export function initRouter(user, perfil) {
-  sesion = { user, perfil };
+export function initRouter(routerCtx) {
+  ctx = routerCtx;
   buildNav();
-  if (!escuchando) {
-    window.addEventListener("hashchange", renderRoute);
-    escuchando = true; // evita registrar el listener dos veces al re-loguear
-  }
-  renderRoute();
+  window.addEventListener("hashchange", renderRoute);
+  if (!location.hash) location.hash = `#/${MODULES[0].path}`;
+  else renderRoute();
 }
 
 export function stopRouter() {
-  sesion = null;
-  content.innerHTML = "";
+  window.removeEventListener("hashchange", renderRoute);
+  if (typeof cleanupCurrent === "function") cleanupCurrent();
+  cleanupCurrent = null;
 }

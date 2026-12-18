@@ -1,0 +1,167 @@
+/* ============================================================
+   login.css — pantalla de acceso
+   ============================================================ */
+
+#login-screen {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background:
+    radial-gradient(ellipse 800px 500px at 50% -10%, rgba(10, 132, 255, 0.14), transparent 60%),
+    var(--bg);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+/* ---------- Solo celular ---------- */
+#desktop-block-screen {
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background:
+    radial-gradient(ellipse 800px 500px at 50% -10%, rgba(10, 132, 255, 0.14), transparent 60%),
+    var(--bg);
+}
+
+.login-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-5);
+}
+
+.login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-dim);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---------- v18: logo animado ----------
+   1) Entrada: aparece girando un poco y "rebota" (0.9 s).
+   2) Después: latido suave cada 2.4 s (es un corazón con pulso) y dos
+      anillos azules que se expanden, como ondas de un monitor cardiaco.
+   Si el teléfono tiene "Reducir movimiento" activado, no se anima. */
+.login-logo-wrap {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto var(--space-4);
+}
+.login-logo {
+  position: relative;
+  z-index: 1;
+  width: 76px;
+  height: 76px;
+  border-radius: 20px;
+  box-shadow: 0 10px 28px rgba(10, 132, 255, 0.28), var(--shadow-sm);
+  animation:
+    logo-entrada 900ms var(--ease-spring) both,
+    logo-latido 2.4s ease-in-out 1.1s infinite;
+}
+.login-logo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  border: 2px solid rgba(10, 132, 255, 0.55);
+  opacity: 0;
+  animation: logo-onda 2.4s ease-out 1.1s infinite;
+}
+.login-logo-ring-2 { animation-delay: 1.5s; }
+
+@keyframes logo-entrada {
+  0%   { opacity: 0; transform: scale(0.4) rotate(-18deg); }
+  60%  { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+@keyframes logo-latido {
+  0%, 40%, 100% { transform: scale(1); }
+  10% { transform: scale(1.09); }
+  20% { transform: scale(0.98); }
+  30% { transform: scale(1.06); }
+}
+@keyframes logo-onda {
+  0%   { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-logo, .login-logo-ring { animation: none; }
+}
+
+.login-title {
+  font-size: 1.4rem;
+  margin-bottom: 4px;
+}
+
+.login-subtitle {
+  color: var(--text-dim);
+  font-size: 0.88rem;
+  margin-bottom: var(--space-6);
+}
+
+.login-card form { text-align: left; }
+
+.login-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: rgba(255, 69, 58, 0.1);
+  color: var(--danger);
+  border: 1px solid rgba(255, 69, 58, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  margin: var(--space-4) 0 0;
+  text-align: left;
+  animation: fadeInUp var(--dur) var(--ease) both;
+}
+
+.login-submit { margin-top: var(--space-5); }
+
+.login-footer {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0.6;
+}
+
+.login-signature-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.login-signature-text {
+  font-size: 0.64rem;
+  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#login-retry { margin-top: 10px; }

@@ -1,103 +1,358 @@
 // ============================================================
-// modules/dashboard.js — Inicio (módulo 1)
-// Tarjetas del mes, gasto por socio, pagado vs pendiente,
-// comparativa de los últimos 6 meses y top categorías.
-// Para el admin: aviso de errores registrados en los últimos 7 días.
-//
-// Pendiente por dudas: ingresos y balance (módulo Ingresos),
-// % de gasto vs % de participación (duda 4).
+// modules/dashboard.js
+// Tarjetas de resumen del mes, comparativa mes a mes (Chart.js)
+// desde el primer mes con datos, y desglose por categoría.
 // ============================================================
 
-import { db } from "../firebase-config.js";
-import {
-  collection, query, where, getCountFromServer, Timestamp,
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { esc } from "../utils/html.js";
-import { formatoMXN, sumar, variacionPct } from "../utils/dinero.js";
-import { mesActual, mesAnterior, rangoMes, nombreMes, nombreMesCorto } from "../utils/fechas.js";
-import { totalPor, vigentes, barra } from "../utils/agrupar.js";
-import { reportarError } from "../utils/errores.js";
-import { listarSocios } from "../data/socios.js";
-import { listar, mapaNombres } from "../data/catalogos.js";
-import { listarGastosRango } from "../data/gastos.js";
+import { formatCurrency, monthKey, monthLabel, shiftMonthKey, currentMonthKey } from "../utils/format.js";
+import { icon } from "../utils/icons.js";
+import { appState, setActiveMonth, onStateChange } from "../state.js";
+import { suscribirPorMes } from "../utils/month-sub.js";
+import { MOSTRAR_INGRESOS, MOSTRAR_POR_VENCER } from "../config.js";
+import { pintarDeudas } from "../components/deudas.js";
+import { pintarPorVencer } from "../components/por-vencer.js";
 
-export async function renderDashboard(container, sesion) {
-  const mes = mesActual();
-  const meses = [mes];
-  for (let i = 0; i < 5; i++) meses.unshift(mesAnterior(meses[0]));
+const MESES_GRAFICA = 6;
 
-  const [socios, categorias, todos] = await Promise.all([
-    listarSocios(),
-    listar("categorias"),
-    listarGastosRango(rangoMes(meses[0]).inicio, rangoMes(mes).fin).then(vigentes),
-  ]);
+const PALETTE = ["#0a84ff", "#ff9f0a", "#30d158", "#bf5af2", "#64d2ff", "#ff375f", "#5e5ce6", "#ffd60a"];
 
-  const delMes = todos.filter((g) => g.fechaGasto.startsWith(mes));
-  const delAnterior = todos.filter((g) => g.fechaGasto.startsWith(mesAnterior(mes)));
-  const total = sumar(delMes);
-  const totalAnt = sumar(delAnterior);
-  const varPct = variacionPct(total, totalAnt);
-  const pagado = sumar(delMes.filter((g) => g.estado === "Pagado"));
-  const pendiente = total - pagado;
-
-  const porSocio = socios.map((s) => {
-    const suyos = delMes.filter((g) => g.socioId === s.id);
-    return { s, total: sumar(suyos), n: suyos.length };
-  }).sort((a, b) => b.total - a.total);
-  const maxSocio = Math.max(0, ...porSocio.map((x) => x.total));
-
-  const porMes = meses.map((m) => ({ m, total: sumar(todos.filter((g) => g.fechaGasto.startsWith(m))) }));
-  const maxMes = Math.max(0, ...porMes.map((x) => x.total));
-
-  const nomCat = mapaNombres(categorias);
-  const topCat = totalPor(delMes, "categoriaId").slice(0, 5);
-
-  const flecha = varPct === null ? "" : varPct > 0 ? `▲ ${varPct}%` : varPct < 0 ? `▼ ${Math.abs(varPct)}%` : "= 0%";
+export function renderDashboard(container, ctx) {
+  const { repo } = ctx;
+  let ingresos = [];
+  let egresos = [];
+  let chart = null;
+  let ingresosReady = false;
+  let egresosReady = false;
 
   container.innerHTML = `
-    <div class="vista-head"><h2 class="titulo">Inicio</h2><small class="dim">Hola, ${esc(sesion.perfil.nombre)}</small></div>
-    <div id="aviso-admin"></div>
-    <div class="tarjetas">
-      <div class="tarjeta"><small>Gasto de ${esc(nombreMes(mes))}</small><strong>${formatoMXN(total)}</strong>
-        <small>${flecha ? `${flecha} vs mes anterior` : "Sin datos del mes anterior"}</small></div>
-      <div class="tarjeta"><small>✓ Pagado</small><strong>${formatoMXN(pagado)}</strong></div>
-      <div class="tarjeta"><small>⏳ Pendiente</small><strong>${formatoMXN(pendiente)}</strong></div>
-      <div class="tarjeta"><small>Gastos registrados</small><strong>${delMes.length}</strong></div>
+    ${appState.userName ? `<p class="saludo">${saludoHora()}, <strong>${escapeSaludo(appState.userName)}</strong></p>` : ""}
+    <div class="view-header">
+      <h2 class="view-title">Inicio</h2>
+      <div class="month-filter">
+        <button type="button" id="dash-prev-month" aria-label="Mes anterior">${icon("chevronLeft")}</button>
+        <span id="dash-month-label"></span>
+        <button type="button" id="dash-next-month" aria-label="Mes siguiente">${icon("chevronRight")}</button>
+      </div>
     </div>
 
-    <section class="card"><h3>Gasto por socio · ${esc(nombreMes(mes))}</h3>
-      ${porSocio.map(({ s, total: t, n }) => barra(
-        `<span class="avatar mini" style="--c:${esc(s.color)}">${esc(s.nombre.slice(0, 1))}</span> ${esc(s.nombre)}`,
-        t, maxSocio, s.color,
-        `${formatoMXN(t)}${total ? ` · ${Math.round((t / total) * 100)}%` : ""} · ${n}`)).join("")}
-    </section>
+    <div class="card breakdown-card vence-card" id="dash-vence" hidden></div>
 
-    <section class="card"><h3>Últimos 6 meses (total del consultorio)</h3>
-      ${porMes.map(({ m, total: t }, i) => {
-        const v = i ? variacionPct(t, porMes[i - 1].total) : null;
-        return barra(esc(nombreMesCorto(m)), t, maxMes, "var(--accent)",
-          `${formatoMXN(t)}${v === null ? "" : ` (${v > 0 ? "▲" : v < 0 ? "▼" : "="}${Math.abs(v)}%)`}`);
-      }).join("")}
-    </section>
+    <div class="metrics-grid${MOSTRAR_INGRESOS ? "" : " tres"}" id="dash-metrics"></div>
 
-    ${topCat.length ? `<section class="card"><h3>Top categorías del mes</h3>
-      ${topCat.map((c) => barra(esc(nomCat[c.clave] || "Sin categoría"), c.total, topCat[0].total, "var(--accent)", formatoMXN(c.total))).join("")}
-    </section>` : `<p class="vacio">Aún no hay gastos este mes. Registra el primero en <a href="#/gastos">Gastos</a>.</p>`}
+    <div class="card breakdown-card socios-card">
+      <h3>${icon("users")} ¿Quién puso dinero este mes?</h3>
+      <div id="dash-socios"></div>
+    </div>
+
+    <div class="card breakdown-card socios-card">
+      <h3>${icon("handshake")} ¿Quién le debe a quién?</h3>
+      <div id="dash-deudas"></div>
+    </div>
+
+    <div class="card chart-card">
+      <h3>Comparativa de los últimos 6 meses</h3>
+      <div class="chart-wrap"><canvas id="dash-chart"></canvas></div>
+    </div>
+
+    <div class="breakdown-grid${MOSTRAR_INGRESOS ? "" : " una-col"}">
+      <div class="card breakdown-card" ${MOSTRAR_INGRESOS ? "" : "hidden"}>
+        <h3>Ingresos por categoría</h3>
+        <div id="dash-breakdown-ingresos"></div>
+      </div>
+      <div class="card breakdown-card">
+        <h3>Gastos por categoría</h3>
+        <div id="dash-breakdown-egresos"></div>
+      </div>
+    </div>
   `;
 
-  if (sesion.perfil.rol === "admin") avisoErrores(container.querySelector("#aviso-admin"));
+  const monthLabelEl = container.querySelector("#dash-month-label");
+  const metricsEl = container.querySelector("#dash-metrics");
+  const breakdownIngEl = container.querySelector("#dash-breakdown-ingresos");
+  const breakdownEgEl = container.querySelector("#dash-breakdown-egresos");
+  const canvas = container.querySelector("#dash-chart");
+  const sociosEl = container.querySelector("#dash-socios");
+  const deudasEl = container.querySelector("#dash-deudas");
+  const venceEl = container.querySelector("#dash-vence");
+
+  function paintMonthLabel() {
+    monthLabelEl.textContent = monthLabel(appState.activeMonth);
+  }
+
+  function paintMetrics() {
+    const month = appState.activeMonth;
+    const ingresosMes = ingresos.filter((r) => monthKey(r.fechaPercepcion) === month);
+    const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === month);
+
+    const totalIngresos = sum(ingresosMes, "monto");
+    const totalGastos = sum(egresosMes, "monto");
+    const gastosPagados = sum(egresosMes.filter((r) => r.estado === "Pagado"), "monto");
+    const gastosPendientes = sum(egresosMes.filter((r) => r.estado !== "Pagado"), "monto");
+    const balance = totalIngresos - totalGastos;
+
+    const sinComprobante = egresosMes.filter((r) => r.estado === "Pagado" && !r.tieneComprobante);
+
+    // Con Ingresos oculto (config.js) se cambian esas 2 tarjetas por
+    // "Sin comprobante" y "Socios con gastos", que sí sirven a la clínica.
+    const tarjetaIngresos = MOSTRAR_INGRESOS
+      ? `<div class="metric-card card fade-in-up">
+        <span class="metric-label">${icon("income")} Ingresos del mes</span>
+        <span class="metric-value">${formatCurrency(totalIngresos)}</span>
+        <span class="metric-sub">${ingresosMes.length} registro${ingresosMes.length === 1 ? "" : "s"}</span>
+      </div>`
+      : `<div class="metric-card card fade-in-up">
+        <span class="metric-label">${icon("receipt")} Sin comprobante</span>
+        <span class="metric-value">${formatCurrency(sum(sinComprobante, "monto"))}</span>
+        <span class="metric-sub">${sinComprobante.length} gasto${sinComprobante.length === 1 ? "" : "s"} pagado${sinComprobante.length === 1 ? "" : "s"} sin ticket</span>
+      </div>`;
+    const tarjetaBalance = MOSTRAR_INGRESOS
+      ? `<div class="metric-card card fade-in-up ${balance >= 0 ? "balance-positive" : "balance-negative"}">
+        <span class="metric-label">${icon("scale")} Balance del mes</span>
+        <span class="metric-value">${formatCurrency(balance)}</span>
+        <span class="metric-sub">Ingresos − gastos (pagados y pendientes)</span>
+      </div>`
+      : "";
+
+    metricsEl.innerHTML = `
+      ${tarjetaIngresos}
+      <div class="metric-card card fade-in-up">
+        <span class="metric-label">${icon("expense")} Gastos del mes</span>
+        <span class="metric-value">${formatCurrency(totalGastos)}</span>
+        <span class="metric-sub">${egresosMes.length} registro${egresosMes.length === 1 ? "" : "s"}</span>
+      </div>
+      <div class="metric-card card fade-in-up">
+        <span class="metric-label">${icon("clock")} Pagado / pendiente</span>
+        <span class="metric-value">${formatCurrency(gastosPagados)}</span>
+        <span class="metric-sub">Pendiente: ${formatCurrency(gastosPendientes)}</span>
+      </div>
+      ${tarjetaBalance}
+    `;
+  }
+
+  function paintBreakdown(el, records, amountKey, emptyLabel) {
+    const totals = new Map();
+    records.forEach((r) => {
+      const cat = r.categoria || "Otro";
+      totals.set(cat, (totals.get(cat) || 0) + (Number(r[amountKey]) || 0));
+    });
+
+    if (totals.size === 0) {
+      el.innerHTML = `<p class="text-dim" style="font-size:0.86rem;">${emptyLabel}</p>`;
+      return;
+    }
+
+    const total = [...totals.values()].reduce((a, b) => a + b, 0) || 1;
+    const rows = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+
+    el.innerHTML = rows
+      .map(([cat, amount], i) => {
+        const pct = Math.round((amount / total) * 100);
+        const color = PALETTE[i % PALETTE.length];
+        return `
+        <div class="breakdown-row-wrap">
+          <div class="breakdown-row">
+            <span class="breakdown-dot" style="background:${color}"></span>
+            <span class="breakdown-name">${escapeHtml(cat)}</span>
+            <span class="breakdown-amount">${formatCurrency(amount)}</span>
+            <span class="breakdown-pct">${pct}%</span>
+          </div>
+          <div class="breakdown-bar-track">
+            <div class="breakdown-bar-fill" style="width:${pct}%; background:${color};"></div>
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  function paintChart() {
+    if (!window.Chart) {
+      canvas.replaceWith(Object.assign(document.createElement("p"), {
+        className: "text-dim",
+        style: "font-size:0.86rem; text-align:center; padding-top:40px;",
+        textContent: "La gráfica necesita conexión a internet para cargar (Chart.js). Los totales de arriba siguen funcionando sin conexión.",
+      }));
+      return;
+    }
+
+    // Los últimos MESES_GRAFICA meses hasta el mes visible (aunque alguno
+    // esté vacío), que es justo lo que se descargó de Firestore.
+    const months = Array.from({ length: MESES_GRAFICA }, (_, i) => shiftMonthKey(appState.activeMonth, i - (MESES_GRAFICA - 1)));
+
+    const labels = months.map((m) => {
+      const [year, month] = m.split("-").map(Number);
+      const monthName = new Date(year, month - 1, 1).toLocaleDateString("es-MX", { month: "short" });
+      return `${monthName} '${String(year).slice(-2)}`;
+    });
+    const ingresosData = months.map((m) => sum(ingresos.filter((r) => monthKey(r.fechaPercepcion) === m), "monto"));
+    const gastosData = months.map((m) => sum(egresos.filter((r) => monthKey(r.fechaVencimiento) === m), "monto"));
+
+    const style = getComputedStyle(document.documentElement);
+    const textDim = style.getPropertyValue("--text-dim").trim();
+    const grid = style.getPropertyValue("--border").trim();
+
+    if (chart) chart.destroy();
+    chart = new window.Chart(canvas, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [
+          ...(MOSTRAR_INGRESOS ? [{ label: "Ingresos", data: ingresosData, backgroundColor: "#0a84ff", borderRadius: 6, maxBarThickness: 28 }] : []),
+          { label: "Gastos", data: gastosData, backgroundColor: "#ff9f0a", borderRadius: 6, maxBarThickness: 28 },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: textDim, font: { family: "-apple-system, sans-serif" } } },
+          tooltip: {
+            callbacks: { label: (item) => ` ${item.dataset.label}: ${formatCurrency(item.raw)}` },
+          },
+        },
+        scales: {
+          x: { ticks: { color: textDim }, grid: { display: false } },
+          y: { ticks: { color: textDim, callback: (v) => formatCurrency(v) }, grid: { color: grid } },
+        },
+      },
+    });
+  }
+
+  // Lo que Angel pidió resolver: a fin de mes, cuánto puso cada socio
+  // de su bolsa (con y sin comprobante) y cuánto salió de la caja.
+  // Solo cuenta lo PAGADO: un gasto "Pendiente" todavía no es dinero que
+  // alguien puso; se muestra aparte como "por pagar".
+  function paintSocios() {
+    const delMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
+    const egresosMes = delMes.filter((r) => r.estado === "Pagado");
+    const pendientesMes = delMes.filter((r) => r.estado !== "Pagado");
+    const filas = [
+      ...repo.socios().map((s) => ({ key: s.uid, nombre: s.nombre })),
+      { key: "caja", nombre: "Caja del negocio" },
+    ];
+    // Lo que no cae en ninguna fila (sin dato, o un socio que ya salió del
+    // negocio) se agrupa aquí para que los porcentajes sumen 100 %.
+    const conocidos = new Set(filas.map((f) => f.key));
+    const sinDato = egresosMes.filter((r) => !conocidos.has(r.pagadoPor));
+    if (sinDato.length) filas.push({ key: "", nombre: "Otros / sin indicar" });
+
+    const total = sum(egresosMes, "monto") || 1;
+    sociosEl.innerHTML = filas
+      .map((f, i) => {
+        const recs = f.key ? egresosMes.filter((r) => r.pagadoPor === f.key) : sinDato;
+        const monto = sum(recs, "monto");
+        const sinComp = recs.filter((r) => !r.tieneComprobante);
+        const montoSinComp = sum(sinComp, "monto");
+        const pct = Math.round((monto / total) * 100);
+        const color = f.key === "caja" ? "var(--text-faint)" : PALETTE[i % PALETTE.length];
+        return `
+        <div class="breakdown-row-wrap">
+          <div class="breakdown-row">
+            <span class="breakdown-dot" style="background:${color}"></span>
+            <span class="breakdown-name">${escapeHtml(f.nombre)}</span>
+            <span class="breakdown-amount">${formatCurrency(monto)}</span>
+            <span class="breakdown-pct">${pct}%</span>
+          </div>
+          <div class="breakdown-bar-track">
+            <div class="breakdown-bar-fill" style="width:${pct}%; background:${color};"></div>
+          </div>
+          <div class="socio-sub">
+            ${recs.length} gasto${recs.length === 1 ? "" : "s"}
+            ${sinComp.length
+              ? `· <span class="receipt-tag missing" style="margin:0;">${sinComp.length} sin comprobante (${formatCurrency(montoSinComp)})</span>`
+              : recs.length ? `· <span class="receipt-tag ok" style="margin:0;">todo con comprobante</span>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("") +
+      (pendientesMes.length
+        ? `<p class="socio-sub" style="margin-top:10px;">Además hay ${pendientesMes.length} gasto${pendientesMes.length === 1 ? "" : "s"} por pagar (${formatCurrency(sum(pendientesMes, "monto"))}); no se cuentan hasta marcarlos como Pagado.</p>`
+        : "");
+  }
+
+  function paintMonthDependent() {
+    paintMetrics();
+    paintSocios();
+    const egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth);
+    pintarDeudas(deudasEl, egresosMes, repo.socios());
+    // El recordatorio solo tiene sentido viendo el mes actual.
+    if (MOSTRAR_POR_VENCER && appState.activeMonth === currentMonthKey()) pintarPorVencer(venceEl, egresos);
+    else venceEl.hidden = true;
+    paintBreakdown(breakdownIngEl, ingresos.filter((r) => monthKey(r.fechaPercepcion) === appState.activeMonth), "monto", "Sin ingresos este mes.");
+    paintBreakdown(breakdownEgEl, egresos.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth), "monto", "Sin gastos este mes.");
+  }
+
+  // La gráfica se reconstruye cuando llegan datos nuevos. Al cambiar de
+  // mes con las flechas, month-sub.js pide el nuevo rango a Firestore y
+  // al llegar esos datos se vuelve a dibujar.
+  function paintAll() {
+    paintMonthDependent();
+    if (ingresosReady && egresosReady) paintChart();
+  }
+
+  function recolorChart() {
+    if (!chart) return;
+    const style = getComputedStyle(document.documentElement);
+    const textDim = style.getPropertyValue("--text-dim").trim();
+    const grid = style.getPropertyValue("--border").trim();
+    chart.options.plugins.legend.labels.color = textDim;
+    chart.options.scales.x.ticks.color = textDim;
+    chart.options.scales.y.ticks.color = textDim;
+    chart.options.scales.y.grid.color = grid;
+    chart.update();
+  }
+
+  container.querySelector("#dash-prev-month").addEventListener("click", () => {
+    setActiveMonth(shiftMonthKey(appState.activeMonth, -1));
+  });
+  container.querySelector("#dash-next-month").addEventListener("click", () => {
+    setActiveMonth(shiftMonthKey(appState.activeMonth, 1));
+  });
+
+  // Inicio: mes visible + 5 anteriores (la gráfica muestra 6 meses).
+  // Con Ingresos oculto ni siquiera se leen (ahorra lecturas de Firebase).
+  const unsubIngresos = MOSTRAR_INGRESOS
+    ? suscribirPorMes(repo.subscribeIngresos, MESES_GRAFICA - 1, (records) => {
+        ingresos = records;
+        ingresosReady = true;
+        paintAll();
+      })
+    : (() => { ingresosReady = true; return () => {}; })();
+  const unsubEgresos = suscribirPorMes(repo.subscribeEgresos, MESES_GRAFICA - 1, (records) => {
+    egresos = records;
+    egresosReady = true;
+    paintAll();
+  });
+  const unsubState = onStateChange(() => {
+    paintMonthLabel();
+    paintMonthDependent();
+  });
+  document.addEventListener("medicar:theme-change", recolorChart);
+
+  paintMonthLabel();
+  paintMetrics();
+
+  return () => {
+    unsubIngresos();
+    unsubEgresos();
+    unsubState();
+    document.removeEventListener("medicar:theme-change", recolorChart);
+    if (chart) chart.destroy();
+  };
 }
 
-// Solo admin: cuántos errores se registraron en 7 días (aviso de errores silenciosos).
-async function avisoErrores(slot) {
-  try {
-    const hace7 = Timestamp.fromDate(new Date(Date.now() - 7 * 864e5));
-    const snap = await getCountFromServer(query(collection(db, "errores"), where("fecha", ">=", hace7)));
-    const n = snap.data().count;
-    if (n) {
-      slot.innerHTML = `<p class="nota alerta">⚠️ ${n} error(es) registrados en los últimos 7 días. Revisa la colección <code>errores</code> en Firebase o avisa a Code-Reset.</p>`;
-    }
-  } catch (err) {
-    reportarError(err, "dashboard.avisoErrores");
-  }
+function sum(records, key) {
+  return records.reduce((acc, r) => acc + (Number(r[key]) || 0), 0);
+}
+
+function escapeHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// v18: saludo según la hora del teléfono ("Buenos días, Efrén").
+function saludoHora() {
+  const h = new Date().getHours();
+  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+}
+function escapeSaludo(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
