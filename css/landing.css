@@ -138,3 +138,49 @@
 @media (min-width: 720px) {
   .landing-features { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------- v18.1: electrocardiograma de fondo ----------
+   Decorativo: va DETRÁS del texto (z-index), muy tenue y sin recibir
+   toques (pointer-events). El color sale de --accent, así sirve en modo
+   claro y oscuro. Con "reducir movimiento" el pulso no se anima y solo
+   queda el trazo fijo. */
+#landing-screen { position: relative; overflow: hidden; }
+#landing-screen > :not(.ecg-fondo) { position: relative; z-index: 1; }
+
+.ecg-fondo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  height: clamp(120px, 22vh, 220px);
+  pointer-events: none;
+  z-index: 0;
+  color: var(--accent);
+}
+.ecg-fondo svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.ecg-fondo path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.ecg-base { opacity: 0.10; }
+.ecg-pulso {
+  opacity: 0.45;
+  stroke-dasharray: 110 890;
+  stroke-dashoffset: 1000;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: ecg-recorrer 5.5s linear infinite;
+}
+@keyframes ecg-recorrer { to { stroke-dashoffset: 0; } }
+:root[data-theme="light"] .ecg-base { opacity: 0.08; }
+:root[data-theme="light"] .ecg-pulso { opacity: 0.35; filter: none; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .ecg-base { opacity: 0.08; }
+  :root:not([data-theme="dark"]) .ecg-pulso { opacity: 0.35; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ecg-pulso { display: none; }
+}
