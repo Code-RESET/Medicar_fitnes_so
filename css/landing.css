@@ -215,10 +215,15 @@
    UN botón de "Iniciar sesión" (proporcionado). El texto descriptivo se
    pliega en "¿Qué es Medicar?". En PC (≥720 px) todo sigue igual. */
 .landing-info { display: none; }
+.solo-cel { display: none; }
+
+@media (max-width: 719px) {
+  .solo-pc { display: none; }
+  .solo-cel { display: inline; }
+}
 
 @media (max-width: 719px) {
   .landing-nav-login,
-  .landing-eyebrow,
   .landing-desc,
   .landing-features { display: none; }
 
