@@ -184,3 +184,42 @@
 @media (prefers-reduced-motion: reduce) {
   .ecg-pulso { display: none; }
 }
+
+/* ---------- v18.3: botón "Iniciar sesión" de la portada ----------
+   Más grande y "brillando": un halo azul que late (como el ECG) y un
+   reflejo de luz que lo cruza cada pocos segundos. Con "reducir
+   movimiento" se queda con el halo fijo, sin animar. */
+.landing-actions .btn-cta {
+  position: relative;
+  overflow: hidden;
+  min-width: 240px;
+  padding: 16px 36px;
+  font-size: 1.1rem;
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(10, 132, 255, 0.45);
+  animation: cta-latido 2.4s ease-in-out infinite;
+}
+.landing-actions .btn-cta::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: skewX(-20deg);
+  animation: cta-reflejo 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes cta-latido {
+  0%, 100% { box-shadow: 0 6px 22px rgba(10, 132, 255, 0.40), 0 0 0 0 rgba(10, 132, 255, 0.35); }
+  50%      { box-shadow: 0 6px 30px rgba(10, 132, 255, 0.65), 0 0 0 10px rgba(10, 132, 255, 0); }
+}
+@keyframes cta-reflejo {
+  0%, 55% { left: -60%; }
+  100%    { left: 130%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-actions .btn-cta { animation: none; }
+  .landing-actions .btn-cta::after { display: none; }
+}
