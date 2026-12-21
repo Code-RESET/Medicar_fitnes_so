@@ -80,6 +80,20 @@ function onSnapshotError(err) {
   reportError(err, "firestore.onSnapshot", "No se pudieron cargar los datos. Revisa tu conexión.");
 }
 
+// Lee una consulta UNA vez, directo del servidor (datos completos).
+// Sin red, usa la copia del teléfono y lo marca con completo: false para
+// que quien la pidió avise que el resultado puede estar incompleto.
+async function leerUnaVez(q) {
+  try {
+    const snap = await getDocsFromServer(q);
+    return { registros: snapshotToRecords(snap), completo: true };
+  } catch (err) {
+    if (err?.code === "permission-denied") throw err;
+    const snap = await getDocsFromCache(q);
+    return { registros: snapshotToRecords(snap), completo: false };
+  }
+}
+
 export function createFirestoreRepo(negocio, user) {
   const negocioId = negocio.id;
   const firma = () => ({
@@ -89,6 +103,13 @@ export function createFirestoreRepo(negocio, user) {
   });
   const colRef = (name) => collection(db, "negocios", negocioId, name);
   const docRef = (name, id) => doc(db, "negocios", negocioId, name, id);
+  // Consultas de ingresos/egresos; rango opcional { desde, hasta }.
+  const qIngresos = (rango) => rango
+    ? query(colRef("ingresos"), where("fechaPercepcion", ">=", rango.desde), where("fechaPercepcion", "<", rango.hasta), orderBy("fechaPercepcion", "desc"))
+    : query(colRef("ingresos"), orderBy("fechaPercepcion", "desc"));
+  const qEgresos = (rango) => rango
+    ? query(colRef("egresos"), where("fechaVencimiento", ">=", rango.desde), where("fechaVencimiento", "<", rango.hasta), orderBy("fechaVencimiento", "asc"))
+    : query(colRef("egresos"), orderBy("fechaVencimiento", "asc"));
   const fotoDoc = (imagen) => ({ imagen, subidoPor: user.uid, subidoEn: serverTimestamp() });
   // Quién hace el cambio (para el historial y los cierres).
   const quien = { negocioId, uid: user.uid, nombre: displayName(negocio, user) };
@@ -109,24 +130,26 @@ export function createFirestoreRepo(negocio, user) {
     // rango opcional { desde, hasta }: solo trae documentos de esas fechas
     // (ver utils/month-sub.js). Sin rango trae todo (solo el respaldo).
     subscribeIngresos(callback, onError, rango) {
-      const q = rango
-        ? query(colRef("ingresos"), where("fechaPercepcion", ">=", rango.desde), where("fechaPercepcion", "<", rango.hasta), orderBy("fechaPercepcion", "desc"))
-        : query(colRef("ingresos"), orderBy("fechaPercepcion", "desc"));
-      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), (err) => {
+      return onSnapshot(qIngresos(rango), (snap) => callback(snapshotToRecords(snap)), (err) => {
         onSnapshotError(err);
         onError?.(err);
       });
     },
 
     subscribeEgresos(callback, onError, rango) {
-      const q = rango
-        ? query(colRef("egresos"), where("fechaVencimiento", ">=", rango.desde), where("fechaVencimiento", "<", rango.hasta), orderBy("fechaVencimiento", "asc"))
-        : query(colRef("egresos"), orderBy("fechaVencimiento", "asc"));
-      return onSnapshot(q, (snap) => callback(snapshotToRecords(snap)), (err) => {
+      return onSnapshot(qEgresos(rango), (snap) => callback(snapshotToRecords(snap)), (err) => {
         onSnapshotError(err);
         onError?.(err);
       });
     },
+
+    // v18.1 (auditoría): lectura de UNA vez para los Excel. Antes se usaba
+    // el primer aviso de onSnapshot, pero con la caché del teléfono ese
+    // primer aviso puede traer solo lo que ya estaba guardado localmente
+    // (p. ej. los meses que ese socio abrió) y el "Respaldo completo"
+    // salía incompleto sin avisar. Ver leerUnaVez() abajo.
+    leerIngresos: (rango) => leerUnaVez(qIngresos(rango)),
+    leerEgresos: (rango) => leerUnaVez(qEgresos(rango)),
 
     // Alta: se agrega la firma de quién capturó.
     // Edición: NO se toca la firma (las reglas impiden cambiarla).

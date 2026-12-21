@@ -44,6 +44,14 @@
 
 <!-- ===================== LANDING ===================== -->
 <section id="landing-screen" class="screen">
+  <!-- v18.1: electrocardiograma de fondo (decorativo, aria-hidden).
+       Trazo tenue fijo + un "pulso" que lo recorre. Ver landing.css. -->
+  <div class="ecg-fondo" aria-hidden="true">
+    <svg viewBox="0 0 1200 200" preserveAspectRatio="none" focusable="false">
+      <path class="ecg-base" pathLength="1000" d="M 0 100 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0" />
+      <path class="ecg-pulso" pathLength="1000" d="M 0 100 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0" />
+    </svg>
+  </div>
   <nav class="landing-nav">
     <div class="landing-brand">
       <img src="assets/logo-mark.png" alt="Medicar" />
@@ -225,8 +233,10 @@
   </aside>
 </section>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- v18.1: `defer` = se descargan sin frenar el dibujo de la página
+     (SheetJS pesa ~900 KB). Se ejecutan en orden y ANTES de app.js. -->
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script type="module" src="js/app.js"></script>
 
 <script>

@@ -355,3 +355,41 @@ test("historial: nadie lo edita ni lo borra, ni escribe a nombre de otro", async
   await assertFails(addDoc(collection(db("karen"), "negocios/medicar/historial"), entrada("karen", { fecha: new Date("2020-01-01") })));
   await assertFails(addDoc(collection(db("ivan"), "negocios/medicar/historial"), entrada("ivan")));
 });
+
+// ----- v18.1 (auditoría): forma del documento -----
+test("v18.1: gasto con campo extra, estado inventado o textos vacíos/enormes se rechaza", async () => {
+  const col = collection(db("karen"), "negocios/medicar/egresos");
+  await assertSucceeds(addDoc(col, egreso("karen", { creadoEn: serverTimestamp() })));
+  await assertFails(addDoc(col, egreso("karen", { esAdmin: true })));
+  await assertFails(addDoc(col, egreso("karen", { estado: "Regalado" })));
+  await assertFails(addDoc(col, egreso("karen", { gasto: "" })));
+  await assertFails(addDoc(col, egreso("karen", { gasto: "x".repeat(121) })));
+  await assertFails(addDoc(col, egreso("karen", { notas: "x".repeat(501) })));
+  await assertFails(addDoc(col, egreso("karen", { categoria: 5 })));
+});
+
+test("v18.1: editar un gasto metiéndole un campo extra se rechaza; editar normal sigue funcionando", async () => {
+  const ref = doc(db("carlos"), "negocios/medicar/egresos/e1");
+  await assertSucceeds(updateDoc(ref, { estado: "Pagado", notas: "ok" }));
+  await assertFails(updateDoc(ref, { basura: "x" }));
+  await assertFails(updateDoc(ref, { estado: "Otro" }));
+});
+
+test("v18.1: ingreso con campo extra o concepto vacío se rechaza", async () => {
+  const col = collection(db("karen"), "negocios/medicar/ingresos");
+  await assertSucceeds(addDoc(col, ingreso("karen", { creadoEn: serverTimestamp() })));
+  await assertFails(addDoc(col, ingreso("karen", { extra: 1 })));
+  await assertFails(addDoc(col, ingreso("karen", { concepto: "" })));
+  await assertFails(updateDoc(doc(db("karen"), "negocios/medicar/ingresos/i1"), { notas: "x".repeat(501) }));
+});
+
+test("v18.1: fecha guardada a mediodía cae en su mes para el cierre", async () => {
+  // 1 de enero 12:00 en México = 18:00 UTC del 1 de enero (antes, a medianoche
+  // con un teléfono en UTC+, podía caer en diciembre).
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "negocios/medicar/cierres/2027-01"), { cerradoPor: "karen", cerradoPorNombre: "Karen" });
+  });
+  const col = collection(db("karen"), "negocios/medicar/egresos");
+  await assertFails(addDoc(col, egreso("karen", { fechaVencimiento: new Date("2027-01-01T18:00:00Z") })));
+  await assertSucceeds(addDoc(col, egreso("karen", { fechaVencimiento: new Date("2026-12-31T18:00:00Z") })));
+});
