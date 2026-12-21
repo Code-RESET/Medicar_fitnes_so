@@ -141,21 +141,30 @@
 
 /* ---------- v18.1: electrocardiograma de fondo ----------
    Decorativo: va DETRÁS del texto (z-index), muy tenue y sin recibir
-   toques (pointer-events). El color sale de --accent, así sirve en modo
-   claro y oscuro. Con "reducir movimiento" el pulso no se anima y solo
+   toques (pointer-events). Rojo (v18.4), un tono para modo claro y otro
+   para oscuro. Con "reducir movimiento" el pulso no se anima y solo
    queda el trazo fijo. */
 #landing-screen { position: relative; overflow: hidden; }
 #landing-screen > :not(.ecg-fondo) { position: relative; z-index: 1; }
 
+/* v18.4: vive dentro de .landing-hero, justo antes del botón, y ocupa
+   todo el ancho de la pantalla (100vw centrado). Así no se encima con el
+   texto aunque cambie el tamaño de la página. */
+.landing-hero > :not(.ecg-fondo) { position: relative; z-index: 1; }
 .ecg-fondo {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 34%;
+  left: 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  bottom: calc(var(--space-7) - 30px);
   height: clamp(120px, 22vh, 220px);
   pointer-events: none;
   z-index: 0;
-  color: var(--accent);
+  color: #ff3b4a; /* v18.4: rojo, como el corazón del logo */
+}
+:root[data-theme="light"] .ecg-fondo { color: #e11d2e; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .ecg-fondo { color: #e11d2e; }
 }
 .ecg-fondo svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .ecg-fondo path {
@@ -200,3 +209,75 @@
   box-shadow: 0 8px 28px rgba(10, 132, 255, 0.55), 0 0 0 4px rgba(10, 132, 255, 0.18);
 }
 .landing-actions .btn-cta:hover { opacity: 1; filter: brightness(1.08); }
+
+/* ---------- v18.4: portada limpia en celular ----------
+   En pantallas chicas solo quedan logo, título, el electrocardiograma y
+   UN botón de "Iniciar sesión" (proporcionado). El texto descriptivo se
+   pliega en "¿Qué es Medicar?". En PC (≥720 px) todo sigue igual. */
+.landing-info { display: none; }
+.solo-cel { display: none; }
+
+@media (max-width: 719px) {
+  .solo-pc { display: none; }
+  .solo-cel { display: inline; }
+}
+
+@media (max-width: 719px) {
+  .landing-nav-login,
+  .landing-desc,
+  .landing-features { display: none; }
+
+  .landing-hero {
+    justify-content: center;
+    padding-top: 0;
+    padding-bottom: var(--space-6);
+  }
+  .landing-hero h1 {
+    font-size: clamp(1.75rem, 8vw, 2.2rem);
+    margin-bottom: var(--space-4);
+  }
+
+  /* En celular el ECG va "en fila" entre el título y el botón. */
+  .ecg-fondo {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    flex: none;
+    margin: 0 calc(50% - 50vw) var(--space-4);
+    height: clamp(110px, 18vh, 170px);
+  }
+  .ecg-base { opacity: 0.16; }
+  :root[data-theme="light"] .ecg-base { opacity: 0.12; }
+
+  .landing-actions .btn-cta {
+    min-width: 200px;
+    padding: 13px 30px;
+    font-size: 1.02rem;
+    border-radius: 13px;
+    box-shadow: 0 6px 20px rgba(10, 132, 255, 0.45), 0 0 0 3px rgba(10, 132, 255, 0.16);
+  }
+
+  .landing-info {
+    display: block;
+    margin-top: var(--space-5);
+    max-width: 320px;
+    color: var(--text-dim);
+    font-size: 0.9rem;
+    text-align: left;
+  }
+  .landing-info summary {
+    cursor: pointer;
+    text-align: center;
+    color: var(--accent);
+    font-weight: 600;
+    list-style: none;
+    padding: 8px;
+  }
+  .landing-info summary::-webkit-details-marker { display: none; }
+  .landing-info summary::after { content: " ▾"; }
+  .landing-info[open] summary::after { content: " ▴"; }
+  .landing-info p { margin: var(--space-2) 0; line-height: 1.5; font-size: inherit; color: inherit; }
+  .landing-info ul { padding-left: 1.1em; line-height: 1.6; }
+  .landing-footer { border-top: none; padding: var(--space-4); }
+}

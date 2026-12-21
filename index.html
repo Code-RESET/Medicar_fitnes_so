@@ -2,6 +2,10 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
+<!-- v18.4: la página ya trae modo claro y oscuro propios; esto le pide al
+     navegador (p. ej. el modo oscuro forzado de Samsung Internet) que no
+     le cambie los colores por su cuenta. -->
+<meta name="color-scheme" content="light dark" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <title>Medicar — Control financiero</title>
 <meta name="description" content="Medicar: control financiero compartido entre socios. Ingresos, egresos y métricas, siempre claros." />
@@ -44,14 +48,6 @@
 
 <!-- ===================== LANDING ===================== -->
 <section id="landing-screen" class="screen">
-  <!-- v18.1: electrocardiograma de fondo (decorativo, aria-hidden).
-       Trazo tenue fijo + un "pulso" que lo recorre. Ver landing.css. -->
-  <div class="ecg-fondo" aria-hidden="true">
-    <svg viewBox="0 0 1200 200" preserveAspectRatio="none" focusable="false">
-      <path class="ecg-base" pathLength="1000" d="M 0 100 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0" />
-      <path class="ecg-pulso" pathLength="1000" d="M 0 100 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0" />
-    </svg>
-  </div>
   <nav class="landing-nav">
     <div class="landing-brand">
       <img src="assets/logo-mark.png" alt="Medicar" />
@@ -61,21 +57,39 @@
       <button type="button" class="btn-icon" data-theme-toggle aria-label="Cambiar tema" title="Cambiar tema">
         <span class="theme-toggle-icon"></span>
       </button>
-      <button id="landing-login-btn" class="btn btn-secondary btn-sm">Iniciar sesión</button>
+      <button id="landing-login-btn" class="btn btn-secondary btn-sm landing-nav-login">Iniciar sesión</button>
     </div>
   </nav>
 
   <div class="landing-hero">
-    <span class="landing-eyebrow">Control financiero entre socios</span>
+    <span class="landing-eyebrow"><span class="solo-pc">Control financiero entre socios</span><span class="solo-cel">Control de finanzas</span></span>
     <h1>Los <span>ingresos y gastos</span> del negocio, siempre claros.</h1>
-    <p>
+    <p class="landing-desc">
       Medicar es la app privada de los socios para llevar el control financiero
       del negocio en un solo lugar: qué entra, qué sale y cuánto queda cada mes.
       Cada socio entra con su propia cuenta y todos ven la misma información.
     </p>
+    <!-- v18.1: electrocardiograma de fondo (decorativo, aria-hidden).
+         Trazo tenue fijo + un "pulso" que lo recorre. Ver landing.css. -->
+    <div class="ecg-fondo" aria-hidden="true">
+      <svg viewBox="0 0 1200 200" preserveAspectRatio="none" focusable="false">
+        <path class="ecg-base" pathLength="1000" d="M 0 100 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0" />
+        <path class="ecg-pulso" pathLength="1000" d="M 0 100 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0 l 60 0 q 15 -12 30 0 l 20 0 l 8 10 l 12 -75 l 12 95 l 10 -30 l 28 0 q 25 -22 50 0 l 70 0" />
+      </svg>
+    </div>
     <div class="landing-actions">
       <button id="landing-login-btn-2" class="btn btn-primary btn-cta">Iniciar sesión</button>
     </div>
+    <!-- v18.4: en celular el texto va plegado aquí (portada limpia). -->
+    <details class="landing-info">
+      <summary>¿Qué es Medicar App?</summary>
+      <p>Es la app interna de los socios para llevar las finanzas del negocio: qué entra, qué sale y cuánto queda cada mes. Cada socio entra con su propia cuenta y todos ven la misma información.</p>
+      <ul>
+        <li>Métricas del mes sin abrir Excel.</li>
+        <li>Gastos pagados o pendientes, con comprobante.</li>
+        <li>Cuánto puso cada socio y quién le debe a quién.</li>
+      </ul>
+    </details>
   </div>
 
   <div class="landing-features stagger">
