@@ -184,3 +184,19 @@
 @media (prefers-reduced-motion: reduce) {
   .ecg-pulso { display: none; }
 }
+
+/* ---------- v18.3: botón "Iniciar sesión" de la portada ----------
+   Más grande y más visible, SIN animación (Angel lo pidió así): azul más
+   intenso con degradado, halo azul fijo y un borde claro que lo separa
+   del fondo en modo claro y oscuro. */
+.landing-actions .btn-cta {
+  min-width: 270px;
+  padding: 18px 40px;
+  font-size: 1.2rem;
+  font-weight: 700;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #2b95ff, #0a6fe0);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 28px rgba(10, 132, 255, 0.55), 0 0 0 4px rgba(10, 132, 255, 0.18);
+}
+.landing-actions .btn-cta:hover { opacity: 1; filter: brightness(1.08); }
