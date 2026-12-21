@@ -8,7 +8,7 @@
 // Ordenado por fecha de vencimiento.
 // ============================================================
 
-import { formatCurrency, formatDate, monthKey, monthLabel, shiftMonthKey, shiftDateToMonth, daysUntil, toDate } from "../utils/format.js";
+import { formatCurrency, formatDate, monthKey, monthLabel, shiftMonthKey, shiftDateToMonth, daysUntil, toDate, fechaDesdeInput } from "../utils/format.js";
 import { icon } from "../utils/icons.js";
 import { openModal } from "../utils/modal.js";
 import { reportError } from "../utils/errors.js";
@@ -130,11 +130,12 @@ export function renderEgresos(container, ctx) {
       <form id="eg-form" novalidate>
         <label class="field">
           <span class="field-label">Gasto</span>
-          <input type="text" id="f-gasto" required value="${record ? escapeAttr(record.gasto) : ""}" placeholder="Ej. Garrafones de agua" />
+          <input type="text" id="f-gasto" required maxlength="120" value="${record ? escapeAttr(record.gasto) : ""}" placeholder="Ej. Garrafones de agua" />
+          <p class="field-error" id="f-gasto-error" hidden>Escribe qué se pagó.</p>
         </label>
         <label class="field">
           <span class="field-label">Categoría</span>
-          <input type="text" id="f-categoria" list="eg-categorias" value="${record ? escapeAttr(record.categoria) : ""}" placeholder="Insumos, Limpieza, Agua..." />
+          <input type="text" id="f-categoria" list="eg-categorias" maxlength="60" value="${record ? escapeAttr(record.categoria) : ""}" placeholder="Insumos, Limpieza, Agua..." />
           <datalist id="eg-categorias">${CATEGORIAS.map((c) => `<option value="${c}">`).join("")}</datalist>
         </label>
         <label class="field">
@@ -171,7 +172,7 @@ export function renderEgresos(container, ctx) {
         </div>
         <label class="field">
           <span class="field-label">Forma de pago</span>
-          <input type="text" id="f-forma" list="eg-formas" value="${record ? escapeAttr(record.formaPago) : ""}" placeholder="Domiciliado, Efectivo..." />
+          <input type="text" id="f-forma" list="eg-formas" maxlength="40" value="${record ? escapeAttr(record.formaPago) : ""}" placeholder="Domiciliado, Efectivo..." />
           <datalist id="eg-formas">${FORMAS.map((f) => `<option value="${f}">`).join("")}</datalist>
         </label>
         <label class="field">
@@ -183,7 +184,7 @@ export function renderEgresos(container, ctx) {
         </label>
         <label class="field">
           <span class="field-label">Notas (opcional)</span>
-          <textarea id="f-notas" rows="2">${record ? escapeHtml(record.notas || "") : ""}</textarea>
+          <textarea id="f-notas" rows="2" maxlength="500">${record ? escapeHtml(record.notas || "") : ""}</textarea>
         </label>
         ${isEdit && record.capturadoPorNombre ? `<p class="field-hint">Capturado por ${escapeHtml(record.capturadoPorNombre)}.</p>` : ""}
 
@@ -287,18 +288,25 @@ export function renderEgresos(container, ctx) {
           e.preventDefault();
           if (submitting) return;
 
-          const montoRaw = parseFloat(montoInput.value);
+          // v18.1: el monto se redondea a centavos (evita 100.005 o 0.001).
+          const montoRaw = Math.round(parseFloat(montoInput.value) * 100) / 100;
           const montoValid = Number.isFinite(montoRaw) && montoRaw > 0;
           const fechaRaw = fechaInput.value;
           const fechaValida = Boolean(fechaRaw);
+          const gastoInput = sheet.querySelector("#f-gasto");
+          const gastoValido = Boolean(gastoInput.value.trim());
 
           montoError.hidden = montoValid;
           montoInput.classList.toggle("invalid", !montoValid);
           fechaError.hidden = fechaValida;
           fechaInput.classList.toggle("invalid", !fechaValida);
-          if (!montoValid || !fechaValida) return;
+          // v18.1: antes, sin nombre del gasto el botón no hacía nada y no
+          // decía por qué. Ahora se marca el campo.
+          sheet.querySelector("#f-gasto-error").hidden = gastoValido;
+          gastoInput.classList.toggle("invalid", !gastoValido);
+          if (!montoValid || !fechaValida || !gastoValido) return;
 
-          const fechaVencimiento = new Date(`${fechaRaw}T00:00:00`);
+          const fechaVencimiento = fechaDesdeInput(fechaRaw);
           const data = {
             gasto: sheet.querySelector("#f-gasto").value.trim(),
             categoria: sheet.querySelector("#f-categoria").value.trim() || "Otro",
@@ -313,7 +321,6 @@ export function renderEgresos(container, ctx) {
           // Al editar se manda el valor actual: así también se pueden editar
           // gastos guardados antes de que existiera este campo.
           if (isEdit) data.tieneComprobante = Boolean(record.tieneComprobante);
-          if (!data.gasto) return;
           if (!pagadorValue) {
             sheet.querySelector("#f-pagador-error").hidden = false;
             return;
@@ -363,7 +370,11 @@ export function renderEgresos(container, ctx) {
     }
 
     const plural = prevRecords.length === 1 ? "" : "s";
-    const confirmMsg = `¿Duplicar ${prevRecords.length} egreso${plural} de ${monthLabel(prevMonth)} a ${monthLabel(appState.activeMonth)}? Se marcarán como Pendientes.`;
+    // v18.1: si ya se duplicó antes (o ya hay gastos), se avisa para no
+    // meter la renta o la luz dos veces por accidente.
+    const yaHay = allRecords.filter((r) => monthKey(r.fechaVencimiento) === appState.activeMonth).length;
+    const avisoYaHay = yaHay ? `\n\nOjo: ${monthLabel(appState.activeMonth)} ya tiene ${yaHay} egreso${yaHay === 1 ? "" : "s"}. Si ya lo duplicaste antes, se repetirán.` : "";
+    const confirmMsg = `¿Duplicar ${prevRecords.length} egreso${plural} de ${monthLabel(prevMonth)} a ${monthLabel(appState.activeMonth)}? Se marcarán como Pendientes.${avisoYaHay}`;
     if (!confirm(confirmMsg)) return;
 
     duplicating = true;

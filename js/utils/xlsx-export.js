@@ -17,32 +17,14 @@ import { showToast } from "./toast.js";
 import { MOSTRAR_INGRESOS } from "../config.js";
 import { calcularLiquidacion } from "../logic/liquidacion.js";
 
-// Lee los datos UNA vez (se suscribe y se desuscribe al primer resultado).
-// Si Firestore falla o no responde en 20 s, la promesa se RECHAZA: así el
-// botón de descarga se libera y se avisa, en vez de quedarse girando.
-function snapshotOnce(subscribeFn) {
-  return new Promise((resolve, reject) => {
-    let unsubscribe = null;
-    let done = false;
+// v18.1 (auditoría): los Excel leen con repo.leerIngresos/leerEgresos
+// (directo del servidor). Si no hay red, se arma con la copia del teléfono,
+// se avisa y el nombre del archivo dice "INCOMPLETO", para que nadie lo
+// guarde como respaldo bueno sin saberlo.
+const AVISO_INCOMPLETO = "Sin conexión: el Excel solo trae lo guardado en este teléfono y puede estar INCOMPLETO. Descárgalo de nuevo con internet.";
 
-    const finish = (fn, value) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      fn(value);
-      // Puede llegar aquí antes de que subscribeFn regrese `unsubscribe`
-      // (callback síncrono): en ese caso se desuscribe justo después.
-      if (unsubscribe) unsubscribe();
-    };
-
-    const timer = setTimeout(() => finish(reject, new Error("Tiempo de espera agotado al leer los datos")), 20000);
-
-    unsubscribe = subscribeFn(
-      (records) => finish(resolve, records),
-      (err) => finish(reject, err)
-    );
-    if (done) unsubscribe();
-  });
+function marcarIncompleto(nombre, completo) {
+  return completo ? nombre : nombre.replace(/\.xlsx$/, " (INCOMPLETO).xlsx");
 }
 
 function buildEgresosSheet(egresos, repo) {
@@ -145,10 +127,10 @@ export async function downloadBackup(repo) {
   }
 
   try {
-    const [ingresos, egresos] = await Promise.all([
-      snapshotOnce(repo.subscribeIngresos),
-      snapshotOnce(repo.subscribeEgresos),
-    ]);
+    const [ing, eg] = await Promise.all([repo.leerIngresos(), repo.leerEgresos()]);
+    const ingresos = ing.registros;
+    const egresos = eg.registros;
+    const completo = ing.completo && eg.completo;
 
     const workbook = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(workbook, buildIngresosSheet(ingresos), "Ingresos");
@@ -157,8 +139,9 @@ export async function downloadBackup(repo) {
     window.XLSX.utils.book_append_sheet(workbook, buildBalanceSheet(ingresos, egresos), "Balance");
 
     const today = new Date().toISOString().slice(0, 10);
-    window.XLSX.writeFile(workbook, `Medicar - Respaldo - ${today}.xlsx`);
-    showToast("Respaldo descargado", "success");
+    window.XLSX.writeFile(workbook, marcarIncompleto(`Medicar - Respaldo - ${today}.xlsx`, completo));
+    if (completo) showToast("Respaldo descargado", "success");
+    else showToast(AVISO_INCOMPLETO, "error", { fijo: true });
   } catch (err) {
     if (!err?.yaReportado) reportError(err, "respaldo.excel", "No se pudo generar el respaldo. Intenta de nuevo.");
   }
@@ -233,12 +216,13 @@ export async function downloadMonthReport(repo, month, pagador = null) {
   }
   try {
     // Con Ingresos oculto no se lee esa colección (ahorra lecturas).
-    const [ingresos, egresos] = await Promise.all([
-      MOSTRAR_INGRESOS
-        ? snapshotOnce((cb, onErr) => repo.subscribeIngresos(cb, onErr, monthRange(month)))
-        : Promise.resolve([]),
-      snapshotOnce((cb, onErr) => repo.subscribeEgresos(cb, onErr, monthRange(month))),
+    const [ing, eg] = await Promise.all([
+      MOSTRAR_INGRESOS ? repo.leerIngresos(monthRange(month)) : Promise.resolve({ registros: [], completo: true }),
+      repo.leerEgresos(monthRange(month)),
     ]);
+    const ingresos = ing.registros;
+    const egresos = eg.registros;
+    const completo = ing.completo && eg.completo;
     const ingresosMes = ingresos.filter((r) => monthKey(r.fechaPercepcion) === month);
     let egresosMes = egresos.filter((r) => monthKey(r.fechaVencimiento) === month);
     const mesTexto = capitalize(monthLabel(month));
@@ -266,8 +250,9 @@ export async function downloadMonthReport(repo, month, pagador = null) {
       archivo = `Medicar - Reporte ${mesTexto}.xlsx`;
     }
 
-    window.XLSX.writeFile(workbook, nombreArchivo(archivo));
-    showToast("Reporte descargado", "success");
+    window.XLSX.writeFile(workbook, marcarIncompleto(nombreArchivo(archivo), completo));
+    if (completo) showToast("Reporte descargado", "success");
+    else showToast(AVISO_INCOMPLETO, "error", { fijo: true });
     return true;
   } catch (err) {
     if (!err?.yaReportado) reportError(err, "reportes.excel", "No se pudo generar el reporte. Intenta de nuevo.");

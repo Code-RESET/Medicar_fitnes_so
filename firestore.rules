@@ -51,6 +51,31 @@ service cloud.firestore {
       return request.resource.data.monto is number && request.resource.data.monto > 0;
     }
 
+    // v18.1 (auditoría): forma del documento. Solo los campos que usa la
+    // app y textos con tope de tamaño (antes se podía meter cualquier campo
+    // o un texto de casi 1 MB saltándose la pantalla).
+    function textoOpcional(d, campo, max) {
+      return !(campo in d) || (d[campo] is string && d[campo].size() <= max);
+    }
+    function egresoBienFormado() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['gasto', 'categoria', 'monto', 'diaVencimiento', 'fechaVencimiento',
+          'formaPago', 'estado', 'notas', 'pagadoPor', 'tieneComprobante',
+          'capturadoPor', 'capturadoPorNombre', 'creadoEn']) &&
+        d.gasto is string && d.gasto.size() > 0 && d.gasto.size() <= 120 &&
+        d.estado in ['Pagado', 'Pendiente'] &&
+        textoOpcional(d, 'categoria', 60) && textoOpcional(d, 'formaPago', 40) &&
+        textoOpcional(d, 'notas', 500);
+    }
+    function ingresoBienFormado() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['concepto', 'categoria', 'monto', 'fechaPercepcion', 'formaRecepcion',
+          'notas', 'capturadoPor', 'capturadoPorNombre', 'creadoEn']) &&
+        d.concepto is string && d.concepto.size() > 0 && d.concepto.size() <= 120 &&
+        textoOpcional(d, 'categoria', 60) && textoOpcional(d, 'formaRecepcion', 40) &&
+        textoOpcional(d, 'notas', 500);
+    }
+
     // "¿Quién pagó?": la caja del negocio o alguien de la lista de socios
     // (no se puede inventar un pagador que no sea socio).
     function pagadorValido(negocioId) {
@@ -67,8 +92,8 @@ service cloud.firestore {
 
     // ----- Cierre de mes (v16) -----
     // Clave "AAAA-MM" de una fecha (Timestamp). Firestore la evalúa en UTC:
-    // la app guarda las fechas a las 00:00 de México (06:00 UTC), así que
-    // el día y el mes coinciden.
+    // desde v18.1 la app guarda las fechas a las 12:00 locales (18:00 UTC en
+    // México; antes 00:00 = 06:00 UTC), así que el día y el mes coinciden.
     function claveMes(fecha) {
       return string(fecha.year()) + '-' + (fecha.month() < 10 ? '0' : '') + string(fecha.month());
     }
@@ -104,19 +129,21 @@ service cloud.firestore {
       match /ingresos/{ingresoId} {
         allow read: if esMiembro(negocioId);
         allow create: if esMiembro(negocioId) && firmaValida() && montoValido() &&
-          mesAbiertoAlCrear(negocioId, 'fechaPercepcion');
+          ingresoBienFormado() && mesAbiertoAlCrear(negocioId, 'fechaPercepcion');
         allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido() &&
-          mesAbiertoAlEditar(negocioId, 'fechaPercepcion');
+          ingresoBienFormado() && mesAbiertoAlEditar(negocioId, 'fechaPercepcion');
         allow delete: if esMiembro(negocioId) && mesAbiertoAlBorrar(negocioId, 'fechaPercepcion');
       }
 
       match /egresos/{egresoId} {
         allow read: if esMiembro(negocioId);
         allow create: if esMiembro(negocioId) && firmaValida() && montoValido() &&
+          egresoBienFormado() &&
           pagadorValido(negocioId) && request.resource.data.tieneComprobante is bool &&
           comprobanteCoherente(negocioId, egresoId) &&
           mesAbiertoAlCrear(negocioId, 'fechaVencimiento');
         allow update: if esMiembro(negocioId) && firmaIntacta() && montoValido() &&
+          egresoBienFormado() &&
           pagadorValido(negocioId) && request.resource.data.tieneComprobante is bool &&
           comprobanteCoherente(negocioId, egresoId) &&
           mesAbiertoAlEditar(negocioId, 'fechaVencimiento');

@@ -19,6 +19,7 @@ import { currentMonthKey } from "./utils/format.js";
 import { showToast } from "./utils/toast.js";
 import { APP_VERSION } from "./utils/version.js";
 import { reportError, setErrorSink } from "./utils/errors.js";
+import { cerrarModalAbierto } from "./utils/modal.js";
 
 let authModPromise = null;
 function loadAuth() {
@@ -311,6 +312,8 @@ function enterApp(user, repo, name) {
         } else {
           stopRouter();
           setDrawer(false);
+          cerrarModalAbierto();
+          document.querySelectorAll(".photo-viewer").forEach((v) => v.remove());
           retryUser = null;
           appState.user = null;
           appState.userName = "";

@@ -60,7 +60,16 @@ export function shiftDateToMonth(date, targetMonthKeyStr) {
   const [year, month] = targetMonthKeyStr.split("-").map(Number);
   const lastDayOfTargetMonth = new Date(year, month, 0).getDate();
   const day = Math.min(d.getDate(), lastDayOfTargetMonth);
-  return new Date(year, month - 1, day);
+  return new Date(year, month - 1, day, 12); // a mediodía: ver fechaDesdeInput()
+}
+
+// v18.1: convierte el valor de un <input type="date"> ("2026-12-05") en la
+// fecha que se guarda, a las 12:00 del día (antes 00:00). Las reglas de
+// Firestore sacan el mes en hora UTC; a medianoche, un teléfono con otra
+// zona horaria podía caer en el día (y el mes) anterior. A mediodía el día
+// es el mismo en cualquier zona de América y Europa.
+export function fechaDesdeInput(valor) {
+  return new Date(`${valor}T12:00:00`);
 }
 
 export function currentMonthKey() {

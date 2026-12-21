@@ -5,7 +5,7 @@
 // formaRecepcion, notas.
 // ============================================================
 
-import { formatCurrency, formatDate, monthKey, monthLabel, shiftMonthKey, shiftDateToMonth, toDate } from "../utils/format.js";
+import { formatCurrency, formatDate, monthKey, monthLabel, shiftMonthKey, shiftDateToMonth, toDate, fechaDesdeInput } from "../utils/format.js";
 import { icon } from "../utils/icons.js";
 import { openModal } from "../utils/modal.js";
 import { reportError } from "../utils/errors.js";
@@ -95,11 +95,12 @@ export function renderIngresos(container, ctx) {
       <form id="ing-form" novalidate>
         <label class="field">
           <span class="field-label">Concepto</span>
-          <input type="text" id="f-concepto" required value="${record ? escapeAttr(record.concepto) : ""}" placeholder="Ej. Honorarios consulta médica" />
+          <input type="text" id="f-concepto" required maxlength="120" value="${record ? escapeAttr(record.concepto) : ""}" placeholder="Ej. Honorarios consulta médica" />
+          <p class="field-error" id="f-concepto-error" hidden>Escribe el concepto del ingreso.</p>
         </label>
         <label class="field">
           <span class="field-label">Categoría</span>
-          <input type="text" id="f-categoria" list="ing-categorias" value="${record ? escapeAttr(record.categoria) : ""}" placeholder="Honorarios, Sueldo..." />
+          <input type="text" id="f-categoria" list="ing-categorias" maxlength="60" value="${record ? escapeAttr(record.categoria) : ""}" placeholder="Honorarios, Sueldo..." />
           <datalist id="ing-categorias">${CATEGORIAS.map((c) => `<option value="${c}">`).join("")}</datalist>
         </label>
         <label class="field">
@@ -114,12 +115,12 @@ export function renderIngresos(container, ctx) {
         </label>
         <label class="field">
           <span class="field-label">Forma de recepción</span>
-          <input type="text" id="f-forma" list="ing-formas" value="${record ? escapeAttr(record.formaRecepcion) : ""}" placeholder="Efectivo, Depósito..." />
+          <input type="text" id="f-forma" list="ing-formas" maxlength="40" value="${record ? escapeAttr(record.formaRecepcion) : ""}" placeholder="Efectivo, Depósito..." />
           <datalist id="ing-formas">${FORMAS.map((f) => `<option value="${f}">`).join("")}</datalist>
         </label>
         <label class="field">
           <span class="field-label">Notas (opcional)</span>
-          <textarea id="f-notas" rows="2">${record ? escapeHtml(record.notas || "") : ""}</textarea>
+          <textarea id="f-notas" rows="2" maxlength="500">${record ? escapeHtml(record.notas || "") : ""}</textarea>
         </label>
 
         ${cerrado
@@ -149,26 +150,31 @@ export function renderIngresos(container, ctx) {
           e.preventDefault();
           if (submitting) return;
 
-          const montoRaw = parseFloat(montoInput.value);
+          // v18.1: monto redondeado a centavos; concepto vacío se marca
+          // (antes el botón no hacía nada y no decía por qué).
+          const montoRaw = Math.round(parseFloat(montoInput.value) * 100) / 100;
           const montoValid = Number.isFinite(montoRaw) && montoRaw > 0;
           const fechaRaw = fechaInput.value;
           const fechaValida = Boolean(fechaRaw);
+          const conceptoInput = sheet.querySelector("#f-concepto");
+          const conceptoValido = Boolean(conceptoInput.value.trim());
 
           montoError.hidden = montoValid;
           montoInput.classList.toggle("invalid", !montoValid);
           fechaError.hidden = fechaValida;
           fechaInput.classList.toggle("invalid", !fechaValida);
-          if (!montoValid || !fechaValida) return;
+          sheet.querySelector("#f-concepto-error").hidden = conceptoValido;
+          conceptoInput.classList.toggle("invalid", !conceptoValido);
+          if (!montoValid || !fechaValida || !conceptoValido) return;
 
           const data = {
             concepto: sheet.querySelector("#f-concepto").value.trim(),
             categoria: sheet.querySelector("#f-categoria").value.trim() || "Otro",
             monto: montoRaw,
-            fechaPercepcion: new Date(`${fechaRaw}T00:00:00`),
+            fechaPercepcion: fechaDesdeInput(fechaRaw),
             formaRecepcion: sheet.querySelector("#f-forma").value.trim() || "Efectivo",
             notas: sheet.querySelector("#f-notas").value.trim(),
           };
-          if (!data.concepto) return;
 
           submitting = true;
           try {
@@ -213,7 +219,9 @@ export function renderIngresos(container, ctx) {
     }
 
     const plural = prevRecords.length === 1 ? "" : "s";
-    const confirmMsg = `¿Duplicar ${prevRecords.length} ingreso${plural} de ${monthLabel(prevMonth)} a ${monthLabel(appState.activeMonth)}?`;
+    const yaHay = allRecords.filter((r) => monthKey(r.fechaPercepcion) === appState.activeMonth).length;
+    const avisoYaHay = yaHay ? `\n\nOjo: ${monthLabel(appState.activeMonth)} ya tiene ${yaHay} ingreso${yaHay === 1 ? "" : "s"}. Si ya lo duplicaste antes, se repetirán.` : "";
+    const confirmMsg = `¿Duplicar ${prevRecords.length} ingreso${plural} de ${monthLabel(prevMonth)} a ${monthLabel(appState.activeMonth)}?${avisoYaHay}`;
     if (!confirm(confirmMsg)) return;
 
     duplicating = true;
